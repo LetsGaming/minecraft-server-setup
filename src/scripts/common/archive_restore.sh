@@ -224,19 +224,38 @@ scan_staged_tree() {
   return "$bad"
 }
 
-# carry_over_live <server_dir> <staging_dir> <name...>
+# _ar_staged_parent <staging_dir> <relative_path>
+# Creates the path's parent folders inside the staged tree. Fails on a symlink or
+# a file in the way, so nothing is ever written through a link from the archive.
+_ar_staged_parent() {
+  local dir="$1" rest="$2" part
+  while [[ "$rest" == */* ]]; do
+    part="${rest%%/*}"
+    rest="${rest#*/}"
+    dir="$dir/$part"
+    [[ -L "$dir" ]] && return 1
+    [[ -d "$dir" ]] || mkdir -- "$dir" || return 1
+  done
+}
+
+# carry_over_live <server_dir> <staging_dir> <path...>
 # Copies entries the archive never contained (logs, crash reports, the event
-# ledger) from the live tree into the staged one, when the staged tree lacks
-# them, so a restore does not destroy them.
+# ledger, folders excluded from backups) from the live tree into the staged one,
+# when the staged tree lacks them, so a restore does not destroy them. Paths are
+# relative to the server folder.
 carry_over_live() {
   local server="${1%/}" staging="$2" name
   shift 2
   [[ -d "$server" ]] || return 0
   for name in "$@"; do
     [[ -n "$name" ]] || continue
-    [[ "$name" == */* || "$name" == .. ]] && continue
+    [[ "$name" == /* || "/$name/" == */../* || "/$name/" == */./* ]] && continue
     [[ -e "$server/$name" || -L "$server/$name" ]] || continue
     [[ -e "$staging/$name" || -L "$staging/$name" ]] && continue
+    if ! _ar_staged_parent "$staging" "$name"; then
+      echo "[WARN] Could not carry over $name: a link or file is in the way in the restored tree" >&2
+      continue
+    fi
     if cp -a --reflink=auto -- "$server/$name" "$staging/$name" 2>/dev/null || cp -a -- "$server/$name" "$staging/$name"; then
       _ar_info "Carried over $name from the current server files"
     else

@@ -531,6 +531,32 @@ test_carry_over_list_is_configurable() {
   assert_missing "$T/server/logs" "an unlisted one is not"
 }
 
+test_carry_over_takes_nested_paths_the_archive_lacks() {
+  setup
+  echo 'RESTORE_CARRY_OVER="world/dimensions/minecraft/overworld/region ../outside /etc"' >> "$T/scripts/common/variables.txt"
+  mkdir -p "$T/server/world/dimensions/minecraft/overworld/region"
+  echo live-chunk > "$T/server/world/dimensions/minecraft/overworld/region/r.0.0.mca"
+  echo secret > "$T/outside"
+  make_archive "$T/backups/hourly/minecraft_backup_a.tar.zst" restored
+  run_script "$RESTORE" --file minecraft_backup_a.tar.zst --y
+  assert_rc 0 "$RC" "restore succeeds"
+  assert_file_content "$T/server/world/dimensions/minecraft/overworld/region/r.0.0.mca" live-chunk "the nested folder is carried over"
+  assert_missing "$T/server/etc" "an absolute path is ignored"
+  assert_not_contains "$OUT" "Carried over ../outside" "a path with .. is ignored"
+}
+
+test_carry_over_never_writes_through_a_link_in_the_restored_tree() {
+  setup
+  local src; src="$(mktemp -d "$T/arch.XXXXXX")"
+  mkdir -p "$src/other"; echo restored > "$src/other/keep"
+  ln -s other "$src/world"
+  make_archive_from "$T/backups/hourly/minecraft_backup_a.tar.zst" "$src"
+  echo 'RESTORE_CARRY_OVER="world/region"' >> "$T/scripts/common/variables.txt"
+  mkdir -p "$T/server/world/region"; echo live > "$T/server/world/region/r.0.0.mca"
+  run_script "$RESTORE" --file minecraft_backup_a.tar.zst --y
+  assert_missing "$T/server/other/region" "nothing is written through the link"
+}
+
 # ── safety of the archive itself ────────────────────────────────────────────
 
 test_a_failed_restore_keeps_the_live_metadata_folder() {

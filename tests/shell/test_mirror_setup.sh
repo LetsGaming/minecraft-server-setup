@@ -231,6 +231,24 @@ test_homes_and_extras_options_are_stored_and_state_folders_are_refused() {
   assert_contains "$(cat "$T/tgt/scripts/common/variables.txt")" 'MIRROR_SYNC_MODS="true"' "the mods sync is stored"
 }
 
+# The suite reads these from variables.txt by sourcing it.
+effective() { ( set +u; source "$T/tgt/scripts/common/variables.txt" > /dev/null 2>&1; printf '%s' "${!1}" ); }
+
+test_a_target_leaves_the_mirrored_chunks_out_of_its_backups() {
+  setup
+  inst tgt target
+  echo 'BACKUP_EXTRA_EXCLUDES="my-plugin.db"' >> "$T/tgt/scripts/common/variables.txt"
+  mirror_run setup target --scripts-dir "$T/tgt/scripts" --source survival.example
+  mirror_run setup target --scripts-dir "$T/tgt/scripts" --source survival.example
+  assert_rc 0 "$RC" "set up twice"
+  local w="world/dimensions/minecraft/overworld"
+  assert_eq "my-plugin.db $w/region $w/entities $w/poi" "$(effective BACKUP_EXTRA_EXCLUDES)" "added once, after the user's own value"
+  assert_eq "logs crash-reports ledger.sqlite $w/region $w/entities $w/poi" "$(effective RESTORE_CARRY_OVER)" "a restore keeps the defaults and the mirrored folders"
+  mirror_run uninstall --scripts-dir "$T/tgt/scripts"
+  assert_eq "my-plugin.db" "$(effective BACKUP_EXTRA_EXCLUDES)" "uninstall leaves the user's value"
+  assert_eq "" "$(effective RESTORE_CARRY_OVER)" "and removes what it added"
+}
+
 test_setup_source_rejects_bad_options() {
   setup
   inst src source

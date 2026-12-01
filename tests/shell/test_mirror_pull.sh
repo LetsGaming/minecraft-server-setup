@@ -62,7 +62,8 @@ test_a_pull_swaps_the_mirrored_chunk_folders_and_nothing_else() {
   assert_eq "tgt" "$(cat "$T/tgt/server/world/level.dat")" "level.dat is untouched"
   assert_eq "$(mirror_manifest_get snapshot "$T/src/mirror/export/LATEST")" "$(cat "$T/tgt/mirror/sync/APPLIED")" "the applied snapshot is recorded"
   assert_eq "stop start " "$(calls)" "the server was stopped once and started once"
-  assert_eq "tgt-region-0" "$(cat "$T/tgt/mirror/sync/rollback/minecraft/overworld/region/r.0.0.mca")" "the previous folders are kept for a rollback"
+  assert_missing "$T/tgt/mirror/sync/rollback" "the replaced folders are dropped after a good start"
+  assert_missing "$T/tgt/mirror/sync/cache/minecraft/overworld/region" "no second copy of the world stays in the cache"
   assert_contains "$(cat "$T/tgt/server/world/dimensions/minecraft/overworld/region/r.0.0.mca")" "src" "(sanity) the live copy is the new one"
 }
 
@@ -311,6 +312,7 @@ test_the_pull_refuses_a_mirror_that_is_off_or_a_target_without_a_world() {
 # its own config lists.
 extras_setup() {
   pull_setup || return 1
+  mirror_set "$T/tgt" MIRROR_KEEP_ROLLBACK true
   mirror_set "$T/src" MIRROR_EXTRAS "ec_player_profiles essentialcommands"
   mirror_set "$T/tgt" MIRROR_EXTRAS "ec_player_profiles"
   mkdir -p "$T/src/server/world/ec_player_profiles" "$T/src/server/world/essentialcommands" "$T/tgt/server/world/ec_player_profiles"
@@ -425,6 +427,39 @@ test_the_parity_check_still_runs_when_the_snapshot_carries_no_mods() {
   assert_contains "$OUT" "carries no mods" "the missing mods are reported"
   assert_contains "$OUT" "worldgen mods differ" "and the parity warning is not suppressed"
   assert_exists "$T/tgt/server/mods/lithium-1.0.jar" "the target's mods are untouched"
+}
+
+test_the_rollback_can_be_kept() {
+  pull_setup || return 0
+  mirror_set "$T/tgt" MIRROR_KEEP_ROLLBACK true
+  run_job tgt "$PULL_SH"
+  assert_rc 0 "$RC" "pulled"
+  assert_eq "tgt-region-0" "$(cat "$T/tgt/mirror/sync/rollback/minecraft/overworld/region/r.0.0.mca")" "the previous folders are kept"
+}
+
+test_a_file_the_live_world_already_has_is_not_fetched_again() {
+  pull_setup || return 0
+  local snap live
+  snap="$(snapshot_dir src)/minecraft/overworld/region/r.0.0.mca"
+  live="$TW/minecraft/overworld/region/r.0.0.mca"
+  # same size and time, different content: only a local copy can produce this
+  tr 'a-z' 'A-Z' < "$snap" > "$live"
+  touch -r "$snap" "$live"
+  run_job tgt "$PULL_SH"
+  assert_rc 0 "$RC" "pulled"
+  assert_eq "SRC-REGION-0" "$(region r.0.0.mca)" "the unchanged file was taken from the live world"
+  assert_eq "src-region-1" "$(region r.1.0.mca)" "the others came from the source"
+}
+
+test_the_space_check_uses_the_real_sizes_not_the_caps() {
+  extras_setup || return 0
+  mirror_set "$T/tgt" MIRROR_SYNC_MODS true
+  mirror_set "$T/tgt" MIRROR_SPACE_MARGIN_MB 1
+  mirror_set "$T/tgt" MIRROR_EXTRAS_MAX_MB 900000000
+  mirror_set "$T/tgt" MIRROR_MODS_MAX_MB 900000000
+  mirror_set "$T/tgt" MIRROR_TRANSFER_SLACK_MB 1
+  run_job tgt "$PULL_SH" --dry-run
+  assert_rc 0 "$RC" "huge caps do not make a small pull look too big"
 }
 
 run_tests

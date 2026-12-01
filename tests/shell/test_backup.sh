@@ -24,6 +24,29 @@ test_hourly_backup_creates_valid_archive() {
   assert_missing "$T/backups/hourly/tmp_backup" "temp dir removed after success"
 }
 
+# A mirror target's settings: the excluded folders are in no archive, and a
+# restore keeps the live ones.
+test_nested_excluded_folders_stay_out_of_the_archive_and_survive_a_restore() {
+  setup
+  local w="world/dimensions/minecraft/overworld/region"
+  mkdir -p "$T/server/$w" "$T/server/world/dimensions/fabricplots/plots/region"
+  echo chunk > "$T/server/$w/r.0.0.mca"
+  echo plot > "$T/server/world/dimensions/fabricplots/plots/region/r.0.0.mca"
+  printf 'BACKUP_EXTRA_EXCLUDES="${BACKUP_EXTRA_EXCLUDES:-} %s"
+' "$w" >> "$T/scripts/common/variables.txt"
+  printf 'RESTORE_CARRY_OVER="${RESTORE_CARRY_OVER-logs} %s"
+' "$w" >> "$T/scripts/common/variables.txt"
+  run_script "$BACKUP"
+  assert_rc 0 "$RC" "backup"
+  local a listing; a="$(first_archive "$T/backups/hourly")"; listing="$(archive_list "$a")"
+  assert_not_contains "$listing" "overworld/region" "the excluded folder is not archived"
+  assert_contains "$listing" "fabricplots/plots/region/r.0.0.mca" "the other region folders are"
+  echo newer-chunk > "$T/server/$w/r.0.0.mca"
+  run_script backup/restore.sh --file "${a##*/}" --y
+  assert_rc 0 "$RC" "restore"
+  assert_file_content "$T/server/$w/r.0.0.mca" newer-chunk "the live folder is kept"
+}
+
 test_archive_mode_uses_type_directory() {
   setup
   run_script "$BACKUP" --archive weekly

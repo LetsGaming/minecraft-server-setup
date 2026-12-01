@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A creative mirror no longer fills its disk. Its backups leave out the mirrored chunk folders (a restore keeps the live ones), a pull keeps no second or third copy of the world (`MIRROR_KEEP_ROLLBACK=true` keeps the replaced folders), and the pull's space check uses real sizes with a 1 GB margin instead of the configured caps with 4 GB. `mirror.sh doctor` warns when the next pull does not fit. Run `mirror.sh setup target` again on an existing creative server.
+- `RESTORE_CARRY_OVER` accepts nested paths.
 - A mirror target created together with the API wrapper now gives the wrapper its RCON settings: preparing the target turns RCON on after the wrapper was deployed, so the wrapper reported RCON as unconfigured and no player limit. Setup refreshes the wrapper afterwards.
 - `mirror.sh setup --homes` now copies the folder EssentialCommands really keeps `/home`s in (`modplayerdata`) together with the warps and spawn (`essentialcommands`); it used to name `ec_player_profiles`, which only holds empty stubs.
 - The mirror's parity check also compares build limit mods (such as Remove Buildlimit), because a creative server without them cannot read the survival world's taller chunks.

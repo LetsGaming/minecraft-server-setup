@@ -1,7 +1,7 @@
 #!/bin/bash
 # Mirror pull: runs on the target (creative) server as the server owner.
 # Pulls the newest snapshot of the source over rsync+SSH (a read-only rrsync key)
-# into a local pull cache, pre-stages a copy next to the world, then stops the
+# into a local pull cache, moves it next to the world, then stops the
 # server, swaps only the mirrored dimensions' chunk folders and starts it again.
 # The plot dimension, level.dat, data/ and players/ are never touched.
 #
@@ -122,8 +122,13 @@ rsync_watched() { # <snapshot subpath> <cache dest> [extra rsync filters...]
 pull_dim() {
   local stamp=$1 dim=$2
   # Root-anchored filters: only the three chunk folders and region files in
-  # them can ever reach the cache, whatever the export side contains.
-  rsync_watched "$stamp/$dim" "$CACHE/$dim" \
+  # them can ever reach the cache, whatever the export side contains. Files the
+  # live world already has are copied locally, not fetched. Times are compared to
+  # the nanosecond: region files often keep their size, and a whole-second match
+  # would keep a file this server changed.
+  local -a basis=()
+  [[ ! -d "$WORLD/dimensions/$dim" ]] || basis=("--copy-dest=$WORLD/dimensions/$dim" --modify-window=-1)
+  rsync_watched "$stamp/$dim" "$CACHE/$dim" "${basis[@]}" \
     --include='/region/' --include='/entities/' --include='/poi/' \
     --include='/*/r.*.*.mca' --exclude='*'
 }
@@ -462,7 +467,16 @@ main() {
   read -r _ cache_bytes < <(mirror_tree_stats "$CACHE")
   avail="$(mirror_avail_bytes "$SYNC_ROOT")"
   rb_bytes="$(du -sb "$ROLLBACK" 2> /dev/null | cut -f1)" || rb_bytes=0
-  need=$((bytes + (bytes > cache_bytes ? bytes - cache_bytes : 0) + (${MIRROR_SPACE_MARGIN_MB:-4096} + aux_mb) * 1024 * 1024))
+  local aux_bytes=0 used
+  for name in $PULL_EXTRAS; do
+    used="$(du -sb "$WORLD/$name" 2> /dev/null | cut -f1)" || used=0
+    aux_bytes=$((aux_bytes + ${used:-0}))
+  done
+  if ((PULL_MODS)); then
+    used="$(du -sb "$SERVER_DIR/mods" 2> /dev/null | cut -f1)" || used=0
+    aux_bytes=$((aux_bytes + ${used:-0}))
+  fi
+  need=$(((bytes > cache_bytes ? bytes - cache_bytes : 0) + aux_bytes + MIRROR_SPACE_MARGIN_MB * 1024 * 1024))
   ((avail + ${rb_bytes:-0} >= need)) ||
     mirror_die "$EX_NOSPACE" "need ~$((need / 1048576)) MiB in $SYNC_ROOT, have $((avail / 1048576)) MiB (plus $((${rb_bytes:-0} / 1048576)) MiB of old rollback); nothing was changed"
 
@@ -507,7 +521,7 @@ main() {
     for d in $CHUNK_DIRS; do
       [[ -d "$CACHE/$dim/$d" ]] || continue
       mkdir -p "$INCOMING/$dim"
-      cp -a --reflink=auto -- "$CACHE/$dim/$d" "$INCOMING/$dim/$d"
+      mv -T -- "$CACHE/$dim/$d" "$INCOMING/$dim/$d"
       rm -rf -- "$INCOMING/$dim/$d/.rsync-partial"
     done
   done
@@ -529,6 +543,7 @@ main() {
   fi
   if start_server; then
     printf '%s\n' "$stamp" > "$APPLIED"
+    [[ "$MIRROR_KEEP_ROLLBACK" == true ]] || rm -rf -- "${ROLLBACK:?}"
     find "$FAILED" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf -- {} +
     mirror_log SUCCESS "applied snapshot $stamp"
     mirror_notify mirror_sync_complete "mirror refreshed to snapshot $stamp"

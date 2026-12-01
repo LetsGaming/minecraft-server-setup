@@ -165,6 +165,18 @@ A server created as a target (`main.sh --mirror-target`) does this by default. A
 
 Mod **settings** (the `config/` folder) are not copied; a mod starts with its defaults on the target unless you copy its file by hand.
 
+## Disk space
+
+The creative server needs room for its own files plus **one extra copy** of the mirrored dimensions while a pull runs. At rest there is no extra copy:
+
+- A pull copies unchanged region files from the live world and fetches only changed ones, moves them next to the world, swaps them in, and deletes the replaced folders after the server started. Set `MIRROR_KEEP_ROLLBACK=true` in `variables.txt` to keep the replaced folders until the next pull (one more copy on disk).
+- A pull needs the snapshot size plus `MIRROR_SPACE_MARGIN_MB` (default 1024) free. `mirror.sh doctor` warns when less is free.
+- `mirror.sh setup target` leaves the mirrored chunk folders (`region`, `entities`, `poi`) **out of this server's backups**: they are copies of the survival world, which survival backs up. The backups keep the plots, the Nether and End, players, inventories, mods and settings. It adds the folders to `BACKUP_EXTRA_EXCLUDES` and `RESTORE_CARRY_OVER` in the managed block; `uninstall` removes them.
+- A restore keeps the live mirrored folders. On a rebuilt or empty server they do not exist yet: run `mirror.sh pull --force` after the restore.
+- What players build in the mirrored overworld is in no backup. The next pull overwrites it in any case.
+
+An existing target picks all of this up when you run `mirror.sh setup target` again. Archives made before that still hold the whole world and age out with the normal retention.
+
 ## Parity: what has to match
 
 - **Minecraft version:** must match, or the pull refuses.

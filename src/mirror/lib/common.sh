@@ -73,6 +73,10 @@ mirror_load() {
   MIRROR_STOP_TIMEOUT="${MIRROR_STOP_TIMEOUT:-360}"
   MIRROR_START_TIMEOUT="${MIRROR_START_TIMEOUT:-300}"
   MIRROR_SAVE_OFF_MAX="${MIRROR_SAVE_OFF_MAX:-600}"
+  # Target: keep the replaced folders after a successful start (one extra copy of
+  # the mirrored world on disk), and the free space a pull leaves untouched.
+  MIRROR_KEEP_ROLLBACK="${MIRROR_KEEP_ROLLBACK:-false}"
+  MIRROR_SPACE_MARGIN_MB="${MIRROR_SPACE_MARGIN_MB:-1024}"
   MIRROR_KEEP_SNAPSHOTS="${MIRROR_KEEP_SNAPSHOTS:-2}"
   MIRROR_LOCK_WAIT="${MIRROR_LOCK_WAIT:-1800}"
   MIRROR_STAGE_MAX_AGE_MIN="${MIRROR_STAGE_MAX_AGE_MIN:-90}"

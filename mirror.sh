@@ -222,6 +222,20 @@ cmd_setup_source() {
   say "This host's SSH fingerprint (compare it when pinning): $(fingerprint_line)"
 }
 
+# The chunk folders a pull replaces: copies of the source, which its own backups
+# cover, so this server's backups leave them out.
+mirrored_chunk_dirs() {
+  local level dim d out=""
+  level="$(sed -n 's/^level-name=//p' "$SERVER_PATH/server.properties" 2> /dev/null | tail -n 1 | tr -d '')"
+  level="${level:-world}"
+  [[ "$level" =~ ^[A-Za-z0-9._-]+$ && "$level" != .. ]] || return 0
+  for dim in $(cfg_or MIRROR_DIMS minecraft/overworld); do
+    [[ "$dim" =~ ^minecraft/(overworld|the_nether|the_end)$ ]] || continue
+    for d in region entities poi; do out+="${out:+ }$level/dimensions/$dim/$d"; done
+  done
+  printf '%s' "$out"
+}
+
 local_addresses() { hostname -I 2> /dev/null | awk '{print $1}'; }
 
 cmd_setup_target() {
@@ -246,6 +260,8 @@ cmd_setup_target() {
   valid_extras "$extras"
   sync="${O_SYNC_MODS:-$(cfg_or MIRROR_SYNC_MODS false)}"
   install_code
+  local MIRROR_BACKUP_SKIP
+  MIRROR_BACKUP_SKIP="$(mirrored_chunk_dirs)"
   write_config target "MIRROR_REMOTE=$remote" "MIRROR_SSH_PORT=$port" "MIRROR_PULL_AT=$at" "MIRROR_PARITY=$parity" "MIRROR_BWLIMIT_KIB=$bw" "MIRROR_EXTRAS=$extras" "MIRROR_SYNC_MODS=$sync"
   run mkdir -p "$SSH_DIR" "$STATE/logs"
   run chmod 700 "$SSH_DIR"
@@ -368,6 +384,18 @@ cmd_doctor() {
         if ((age > 30)); then report WARN applied "the last applied snapshot is ${age}h old"; else report OK applied "last applied ${age}h ago ($(cat "$SYNC_ROOT/APPLIED"))"; fi
       else
         report WARN applied "no snapshot applied yet"
+      fi
+      local bytes margin avail rollback
+      bytes="$(mirror_manifest "$SYNC_ROOT/LATEST.remote" bytes 2> /dev/null || true)"
+      if [[ "$bytes" =~ ^[1-9][0-9]{0,14}$ ]]; then
+        margin="$(cfg_or MIRROR_SPACE_MARGIN_MB 1024)"
+        avail="$(df -B1 --output=avail "$SYNC_ROOT" | tail -n 1 | tr -d ' ')"
+        rollback="$(du -sb "$SYNC_ROOT/rollback" 2> /dev/null | cut -f1)" || true
+        if ((avail + ${rollback:-0} < bytes + margin * 1048576)); then
+          report WARN disk "$((avail / 1048576)) MiB free; the next pull needs about $((bytes / 1048576 + margin)) MiB"
+        else
+          report OK disk "enough free space for the next pull"
+        fi
       fi
       [[ ! -e "$SYNC_ROOT/cache/.INCOMPLETE" ]] || report WARN cache "the last transfer did not complete; the next run resumes it"
       [[ ! -e "$SYNC_ROOT/SWAP_IN_PROGRESS" ]] || report FAIL swap "a swap was interrupted; run: bash $MIRROR_HOME/bin/pull.sh --scripts-dir $SCRIPTS_DIR --recover"

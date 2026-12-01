@@ -28,6 +28,9 @@ mirror_config_strip() {
 
 # mirror_config_write <file> KEY=VALUE...: replaces the managed block with these
 # keys (no block at all when none are given). The file keeps its mode and owner.
+# MIRROR_BACKUP_SKIP, when set, names folders the suite's backups leave out and its
+# restores keep. Those two lines append to the user's own values, and go away with
+# the block.
 mirror_config_write() {
   local file="$1" tmp pair
   shift
@@ -42,6 +45,12 @@ mirror_config_write() {
         [[ "$pair" =~ ^MIRROR_[A-Z0-9_]+= ]] || { echo "not a MIRROR_ setting: $pair" >&2; rm -f "$tmp"; return 1; }
         printf '%s=%s\n' "${pair%%=*}" "$(mirror_dquote "${pair#*=}")"
       done
+      if [[ -n "${MIRROR_BACKUP_SKIP:-}" ]]; then
+        printf 'BACKUP_EXTRA_EXCLUDES="${BACKUP_EXTRA_EXCLUDES:-} %s"
+' "$MIRROR_BACKUP_SKIP"
+        printf 'RESTORE_CARRY_OVER="${RESTORE_CARRY_OVER-logs crash-reports ledger.sqlite} %s"
+' "$MIRROR_BACKUP_SKIP"
+      fi
       echo "$MIRROR_BLOCK_END"
     fi
   } > "$tmp" || { rm -f "$tmp"; return 1; }

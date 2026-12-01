@@ -14,7 +14,7 @@ Terms specific to this project that are easy to misread.
 
 **Due tier.** An archive tier (daily, weekly, monthly) that `run_backup.sh` still owes for the current day: its flag `.backup_flags/<tier>_<date>` does not exist and it has failed fewer than `BACKUP_ARCHIVE_MAX_ATTEMPTS` times today. All due tiers are made in one run from one archive. The pure function `bk_due_tiers` in `backup/lib/bk_schedule.sh` computes the list.
 
-**Carry-over.** The entries a restore copies from the live server tree into the restored one because no backup contains them: `logs/`, `crash-reports/` and `ledger.sqlite` by default (`RESTORE_CARRY_OVER`). The archive's own copy wins when it has one.
+**Carry-over.** The entries a restore copies from the live server tree into the restored one because no backup contains them: `logs/`, `crash-reports/` and `ledger.sqlite` by default (`RESTORE_CARRY_OVER`; a mirror target adds the mirrored chunk folders, which its backups leave out). The archive's own copy wins when it has one.
 
 **Partial archive.** An archive still being written, named `<tier>/.minecraft_backup_<stamp>.tar.zst.part`. The leading dot keeps it out of every `minecraft_backup_*` listing; it is renamed to its final name only after verification, and a stale one is removed by the next locked run.
 
