@@ -4,8 +4,8 @@
 #   RSYNC_SHIM_FAIL=1      exit 23
 #   RSYNC_SHIM_EXIT=<n>    exit <n> after copying (24: some files vanished)
 # Emulated: --delete (the destination is emptied first), anchored excludes
-# (--exclude=/name), "*.ext" excludes and "dir/*" excludes. Other options are
-# ignored.
+# (--exclude=/name), "*.ext" excludes, "dir/*" excludes and nested "a/b"
+# excludes. Other options are ignored.
 echo "rsync $*" >> "$SHIM_LOG"
 [[ "${RSYNC_SHIM_FAIL:-}" == 1 ]] && exit 23
 if [[ "${MC_TEST_REAL_TOOLS:-}" == 1 && -n "${REAL_RSYNC:-}" ]]; then
@@ -44,6 +44,7 @@ for pat in "${excludes[@]}"; do
   case "$pat" in
     /*) rm -rf -- "$dest/${pat#/}" ;;
     */\*) find "$dest" -type d -path "*/${pat%/*}" -exec sh -c 'find "$1" -mindepth 1 -delete' _ {} \; ;;
+    */*) find "$dest" -path "$dest/*" -path "*/$pat" -prune -exec rm -rf -- {} + ;;
     *) find "$dest" -name "$pat" -exec rm -rf -- {} + 2>/dev/null ;;
   esac
 done
