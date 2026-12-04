@@ -172,6 +172,7 @@ Items marked **BREAKING** change behaviour that scripts, cron jobs or the API wr
 
 ### Security
 
+- `follow-redirects` is updated in both lockfiles, which closes its open advisories.
 - **A failed setup run no longer deletes the whole install.** The rollback removed the entire base directory, so a failure while adding a second instance (or any re-run) took every instance, world and default backup with it. Setup now records what exists before its first change and rolls back only the paths and units it created, puts the crontab back exactly and restores the shared wrapper's config. `TARGET_DIR_NAME` must be a plain folder name (`src/common/setup.sh`, `src/setup/common/loadVariables.js`).
 - **The wrapper's service user can no longer get code run as the server owner.** It loses write access to `plugins/`; restore and rollback refuse archives not owned by the user running them; without a terminal restore needs `--file` and `--y` and leaves the archived scripts alone unless `--with-scripts` (`service_user.sh`, `backup/restore.sh`, `rollback.sh`, `common/archive_restore.sh`).
 - **The generated sudoers file installs, and allows exactly the wrapper's calls.** Alias names are upper case (visudo rejected the file, which aborted setup) and each script is listed with the arguments the wrapper passes (restore `--file <backups>/… --y`, backup `--archive`, the mod and prune scripts with their flags). `docs/sudoers-setup.md` drops its wildcard rules, which matched any script and any unit, for the same exact rules.
