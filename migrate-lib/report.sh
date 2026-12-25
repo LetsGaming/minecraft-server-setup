@@ -5,6 +5,10 @@
 
 print_completion_report() {
   echo
+  if $DRY_RUN; then
+    log "This was a dry run: nothing was changed. Run migrate.sh again without --dry-run to apply."
+    return 0
+  fi
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo -e "${GREEN}${BOLD}Migration complete!${NC}"
   echo
@@ -40,7 +44,7 @@ print_completion_report() {
     fi
     echo
   fi
-  if $NEEDS_INSTANCE_UPDATE && ! $DRY_RUN; then
+  if $NEEDS_INSTANCE_UPDATE; then
     for _sudoers in /etc/sudoers.d/mc-service-*-"${INSTANCE_NAME}"; do
       [[ -f "$_sudoers" ]] || continue
       _svc_user="${_sudoers##*/mc-service-}"

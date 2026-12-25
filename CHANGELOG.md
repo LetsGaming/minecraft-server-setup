@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `migrate.sh` keeps the CurseForge API key file (`common/curseforge.txt`). It was deleted on every migration, and its presence alone made an up-to-date install look as if it needed migrating.
+- `migrate.sh --dry-run` no longer checks files it did not write or prints "Migration complete!". It ends by saying that nothing was changed and how to apply.
 - A restart or rollback after which the server does not come back is reported as failed (exit code, `server_start_failed` notification, and the commands to check the unit), also with RCON. Before, the success notification was sent first. `smart_restart.sh` now restarts a running server that stopped answering RCON instead of treating it as stopped.
 - Rollback checks free disk space before it unpacks anything or stops the server, and stops with exit `73` and a clear message, as restore already did.
 - Backups run during maintenance mode. Before, `maintenance.sh` held the operation lock for the whole window and every backup was skipped until you left it. The lock is now held only around the two restarts; when another operation runs as maintenance ends, the script waits for it and says so.

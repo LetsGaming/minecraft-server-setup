@@ -136,7 +136,9 @@ update_api_wrapper
 add_new_variables
 apply_server_migrations
 install_instance_npm_deps
-verify_migration
+if ! $DRY_RUN; then
+  verify_migration
+fi
 _MIGRATE_DONE=true
 prune_old_migration_archives
 restart_server

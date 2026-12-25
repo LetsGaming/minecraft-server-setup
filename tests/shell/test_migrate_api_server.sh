@@ -259,6 +259,49 @@ test_the_suites_own_state_alone_is_no_reason_to_migrate() {
   teardown
 }
 
+test_a_migration_keeps_the_curseforge_key_file() {
+  setup
+  local key="$SCRIPTS/common/curseforge.txt"
+  ( umask 077; echo 'CURSEFORGE_API_KEY="dummy"' > "$key" )
+  cp -p "$key" "$T/key.expected"
+  migrate
+  assert_contains "$OUT" "Everything is already up to date" "the key file alone is no reason to migrate"
+  echo "# local edit" >> "$SCRIPTS/start.sh" # something to replace
+  migrate
+  assert_rc 0 "$RC" "migrate succeeds"
+  assert_exists "$key" "the key file is still there"
+  cmp -s "$key" "$T/key.expected"
+  assert_rc 0 $? "with the same content"
+  assert_eq "600" "$(stat -c %a "$key" 2>/dev/null)" "and the same mode"
+  assert_not_contains "$OUT" "REMOVE  common/curseforge.txt" "it is not reported as stale"
+  teardown
+}
+
+test_an_install_without_a_curseforge_key_file_is_complete() {
+  setup
+  rm -f "$SCRIPTS/common/curseforge.txt"
+  echo "# local edit" >> "$SCRIPTS/start.sh"
+  migrate
+  assert_rc 0 "$RC" "migrate succeeds"
+  assert_not_contains "$OUT" "curseforge.txt" "the optional file is not mentioned"
+  assert_missing "$SCRIPTS/common/curseforge.txt" "and none is made up"
+  teardown
+}
+
+test_a_dry_run_skips_verification_and_the_completion_report() {
+  setup
+  rm "$SCRIPTS/smart_restart.sh" # an old install: the real run adds it
+  migrate --dry-run
+  assert_rc 0 "$RC" "the preview succeeds"
+  assert_contains "$OUT" "ADD     smart_restart.sh" "the preview names what would change"
+  assert_contains "$OUT" "This was a dry run: nothing was changed" "and says nothing was changed"
+  assert_not_contains "$OUT" "Verification failed" "nothing is verified"
+  assert_not_contains "$OUT" "Migration complete" "no completion report"
+  assert_not_contains "$OUT" "Backup archive:" "no advice about an archive that was never made"
+  assert_missing "$SCRIPTS/smart_restart.sh" "nothing was written"
+  teardown
+}
+
 test_a_running_server_is_left_running_when_only_its_scripts_change() {
   setup
   chmod +x "$T/bin/"*

@@ -11,6 +11,8 @@
 PRESERVED_FILES=(
   "common/variables.txt"
   "common/downloaded_versions.json"
+  # The CurseForge API key, present only when setup was given one.
+  "common/curseforge.txt"
   "common/prune/settings.json"
   "common/prune/prune-apply.journal"
   # Which server migrations ran, and the last upgrade or prune job's progress
@@ -43,7 +45,7 @@ plan_script_diff() {
   while IFS= read -r f; do
     case "$f" in
       # Always-preserved files
-      common/variables.txt|common/downloaded_versions.json|common/prune/settings.json|common/prune/prune-apply.journal) continue ;;
+      common/variables.txt|common/downloaded_versions.json|common/curseforge.txt|common/prune/settings.json|common/prune/prune-apply.journal) continue ;;
       common/server-migrations.log|common/upgrade-status.ndjson) continue ;;
       logs/*|backup/logs/*|common/migration-backups/*|.locks/*) continue ;;
       # Per-instance npm artifacts
@@ -100,7 +102,7 @@ plan_stale_files() {
   while IFS= read -r f; do
     case "$f" in
       # Deployment-only files that are preserved across the wipe
-      common/variables.txt|common/downloaded_versions.json|common/prune/settings.json|common/prune/prune-apply.journal) continue ;;
+      common/variables.txt|common/downloaded_versions.json|common/curseforge.txt|common/prune/settings.json|common/prune/prune-apply.journal) continue ;;
       common/server-migrations.log|common/upgrade-status.ndjson) continue ;;
       interface/*) continue ;;
       update/node_modules/*) continue ;;
