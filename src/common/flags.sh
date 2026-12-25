@@ -3,11 +3,11 @@ set -e
 
 set_flags_from_defaults() {
   if [ "$ACCEPT_ALL" = true ]; then
-    [[ ! "$*" =~ "--no-start" ]] && NO_START=false
-    [[ ! "$*" =~ "--agree-eula" ]] && EULA=true
-    [[ ! "$*" =~ "--no-service" ]] && NO_SERVICE=false
-    [[ ! "$*" =~ "--no-backup" ]] && NO_BACKUP=false
-    [[ ! "$*" =~ "--api-server" ]] && SETUP_API_SERVER=false
+    if [[ ! "$*" =~ "--no-start" ]]; then NO_START=false; fi
+    if [[ ! "$*" =~ "--agree-eula" ]]; then EULA=true; fi
+    if [[ ! "$*" =~ "--no-service" ]]; then NO_SERVICE=false; fi
+    if [[ ! "$*" =~ "--no-backup" ]]; then NO_BACKUP=false; fi
+    if [[ ! "$*" =~ "--api-server" ]]; then SETUP_API_SERVER=false; fi
   fi
 }
 

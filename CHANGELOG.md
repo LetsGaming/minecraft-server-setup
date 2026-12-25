@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `main.sh --y --api-server` with an existing `variables.json` no longer stops silently with exit code 1 before setup starts.
 - Without RCON, the wait for a started server reads a new `latest.log` from its beginning. When the new log had already grown past the size of the old one, the "Done" line could be missed and a server that was up was reported as not started.
 - Applying a chunk prune reads each affected region once for its safety check instead of twice, which shortens the time the server stays stopped. A region whose fresh cache entry could not be written is still read directly.
 - `migrate.sh` keeps the CurseForge API key file (`common/curseforge.txt`). It was deleted on every migration, and its presence alone made an up-to-date install look as if it needed migrating.

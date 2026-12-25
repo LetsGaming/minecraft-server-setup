@@ -86,6 +86,19 @@ exit 1
   assert_missing "$T/repo/variables.json" "no config written"
 }
 
+test_accept_all_with_the_api_server_flag_runs_setup_to_the_end() {
+  setup
+  local node_bin
+  node_bin="$(command -v node || true)"
+  if [[ -z "$node_bin" ]]; then skip "--y --api-server" "node is not installed"; return 0; fi
+  ln -sf "$node_bin" "$T/bin/node"
+  cp "$T/repo/variables.example.json" "$T/repo/variables.json"
+  local out
+  out="$(run_main --y --api-server --dry-run)"
+  assert_contains "$out" "rc=0" "setup does not stop"
+  assert_contains "$out" "Setting up minecraft-bot API wrapper service" "the wrapper step is reached"
+}
+
 # Prints the output of a main.sh run that must stop at the platform check.
 assert_platform_refused() { # label
   local out

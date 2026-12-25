@@ -45,6 +45,38 @@ test_the_flag_still_works_when_disabled_in_config() {
   assert_eq "flag=true asked=0" "$(prompt_result true)" "--api-server is kept and not asked again"
 }
 
+# The six flag variables after main.sh's own parsing and set_flags_from_defaults,
+# in a separate shell so `set -e` acts as it does in main.sh.
+defaults_result() { # args...
+  bash -c '
+    set -e
+    eval "$(sed -n "/^declare -A ARG_OPTS=(/,/^)/p" "$1/main.sh")"
+    source "$1/src/common/args.sh"
+    source "$1/src/common/flags.sh"
+    shift
+    parse_args "$@"
+    set_flags_from_defaults "$@"
+    echo "start=$NO_START eula=$EULA service=$NO_SERVICE backup=$NO_BACKUP api=$SETUP_API_SERVER"
+  ' _ "$REPO" "$@" 2>&1
+  echo "rc=$?"
+}
+
+test_accept_all_with_any_other_flag_does_not_end_setup() {
+  local all="start=false eula=true service=false backup=false api=false"
+  assert_eq "$all"$'\n'"rc=0" "$(defaults_result --y)" "--y alone"
+  local flag
+  assert_eq "start=true eula=true service=false backup=false api=false"$'\n'"rc=0" "$(defaults_result --y --no-start)" "--y --no-start"
+  assert_eq "$all"$'\n'"rc=0" "$(defaults_result --y --agree-eula)" "--y --agree-eula"
+  assert_eq "start=false eula=true service=true backup=false api=false"$'\n'"rc=0" "$(defaults_result --y --no-service)" "--y --no-service"
+  assert_eq "start=false eula=true service=false backup=true api=false"$'\n'"rc=0" "$(defaults_result --y --no-backup)" "--y --no-backup"
+  assert_eq "start=false eula=true service=false backup=false api=true"$'\n'"rc=0" "$(defaults_result --y --api-server)" "--y --api-server"
+  for flag in --dry-run --verbose --check --modpack --mirror-source --mirror-target --mirror-no-permissions --default --guided --allow-nodesource; do
+    assert_eq "$all"$'\n'"rc=0" "$(defaults_result --y "$flag")" "--y $flag"
+  done
+  assert_eq "start=true eula=true service=true backup=true api=true"$'\n'"rc=0" \
+    "$(defaults_result --y --no-start --agree-eula --no-service --no-backup --api-server)" "--y with all five"
+}
+
 # Which setup and cleanup function a run picks for MODPACK.
 dispatch_result() { # MODPACK value
   (
