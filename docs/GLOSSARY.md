@@ -2,7 +2,7 @@
 
 Terms specific to this project that are easy to misread.
 
-**Operation lock.** The one slot per instance for work that rewrites the server or its archives: restore, rollback, backup, upgrade, backup cleanup and the mod scripts. It is a file under `scripts/<instance>/.locks` (or `INSTANCE_LOCK_DIR`), taken with `flock`, or with a `mkdir` lock where `flock` is missing. A refused run exits `75`. The holder exports `MC_OPERATION_LOCK_HELD=1` so the scripts it starts pass instead of waiting on it.
+**Operation lock.** The one slot per instance for work that rewrites the server or its archives, or stops it: restore, rollback, backup, backup cleanup, upgrade, chunk pruning, the mod scripts, stop, restart, smart restart and maintenance mode. It is a file under `scripts/<instance>/.locks` (or `INSTANCE_LOCK_DIR`), taken with `flock`, or with a `mkdir` lock where `flock` is missing. A refused run exits `75`. The holder exports `MC_OPERATION_LOCK_HELD=1` so the scripts it starts pass instead of waiting on it.
 
 **Pre-restore copy.** The server folder as it was before a restore or rollback, kept as `<server>.pre-restore` by default (`RESTORE_KEEP_OLD`). `--discard-old` deletes it instead. Only one such copy exists; the next restore replaces it, and `cleanup_backups.sh` deletes it after `RESTORE_KEEP_OLD_DAYS` (default 7).
 

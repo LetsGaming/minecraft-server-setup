@@ -2,7 +2,7 @@
 
 A creative mirror is a second Minecraft server where people build in creative mode on a **copy of your survival world**, refreshed every night. They can fly to their survival base, design something, and nothing they do there can touch the real world. Next to the copied overworld the creative server also has flat **build plots** for free-form building.
 
-The mirror is **optional**. Nothing else in this suite needs it: without it every command works as before, and removing it puts the server back as it was. It works on servers you already run, and it can be set up together with a new server.
+The mirror is **optional**. Nothing else in this suite needs it: without it every command works as before, and removing it takes its timers, rules and settings away again (see [Removing it](#removing-it) for the one thing you remove by hand). It works on servers you already run, and it can be set up together with a new server.
 
 ## What you get
 
@@ -254,6 +254,8 @@ bash mirror.sh uninstall --instance creative --purge    # also the state folder
 ```
 
 The world is never touched. The source side removes the `mcsync` account when its last key is gone.
+
+If the mirror was set up through `variables.json` (a `MIRROR` block with `"ENABLED": true`), also set `"ENABLED": false` there or delete the block. `uninstall` does not edit `variables.json`, so the next run of `main.sh` with that file would set the mirror up again, and the `MIRROR_*` lines that setup wrote into `variables.txt` outside the mirror's own block stay until then.
 
 ## What was and was not tested
 

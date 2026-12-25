@@ -212,7 +212,7 @@ Options (`--help` lists them):
 | `--mirror-no-permissions` | With `--mirror-target`: do not install LuckPerms (by default every player may use `/gamemode`) |
 | `--instance-name=NAME` | Name of the server instance on the Default route (default `server`); the service, the folders and the bot's instance id use it |
 | `--modpack` | Set up a CurseForge modpack server instead of the default vanilla/Fabric server |
-| `--y` | Skip the prompts and take the defaults. This **accepts the EULA** |
+| `--y` | With an existing `variables.json` (the Power-user route): skip the yes/no questions and take the defaults. This **accepts the EULA**. It does not skip the choice between Default and Guided on a terminal without `variables.json`; use `--default` for that |
 | `--default` | Run the Default route: safe defaults, almost no questions. Without a terminal it needs `--agree-eula` |
 | `--guided` | Run the Guided route: the whiptail wizard. Needs a terminal |
 | `--allow-nodesource` | Allow adding the third-party NodeSource apt repository to install Node 22 when no Node 18+ is available from the system |
@@ -238,6 +238,18 @@ After setup, management scripts are in `<target>/scripts/<instance>/`:
 | `misc/doctor.sh` | Read-only health check of an installed instance (see [Health check](#health-check)) |
 | `update/upgrade.sh` | Move to a new Minecraft version as one supervised job (see [docs/upgrade.md](docs/upgrade.md)) |
 | `world/prune-chunks.js` | Optional deletion of unused chunks (see [docs/chunk-pruning.md](docs/chunk-pruning.md)) |
+| `update/add-mod.js <slug>` | Install a Modrinth mod and the mods it requires |
+| `update/remove-mod.js <slug>` | Remove an installed mod |
+| `update/toggle-mod.js <slug> --enable\|--disable` | Move a mod's jar between `mods/` and `mods/disabled/` without uninstalling it; takes effect at the next start |
+| `update/update-mod.js <slug>` | Update one installed mod to its newest compatible build |
+| `update/update-mods.js` | Update every installed mod; `--migrate` records the file names of entries from older installs |
+| `backup/automation/run_backup.sh` | What the backup timer runs: decides which backups are due, runs `backup.sh` and then the cleanup |
+| `backup/automation/cleanup_backups.sh` | Apply the retention settings to the backup folders |
+| `backup/automation/scheduled_restart.sh` | What the restart timer runs |
+| `backup/tools/bench_levels.sh` | Measure zstd ratio and speed per level on this server's data, to choose a compression level |
+| `misc/xaero_config.sh` | Write or check the Xaero config lines (see [Xaero's Minimap and World Map](#xaeros-minimap-and-world-map)) |
+
+Every mod script accepts `--help`. They change files under the instance's operation lock, so they wait for or refuse to run beside a backup, restore or upgrade.
 
 The API wrapper is not among these scripts: it runs from `<target>/services/api-server/` (see [minecraft-bot API Wrapper](#minecraft-bot-api-wrapper)).
 
@@ -251,7 +263,7 @@ bash manage.sh backup creative      # Backup a specific instance
 bash manage.sh update survival      # Check mods of a specific instance for updates
 ```
 
-`manage.sh` also has `start <instance>` and `stop <instance>` (a graceful shutdown); `manage.sh help` lists everything.
+`manage.sh` also has `start <instance>`, `stop <instance>` (a graceful shutdown), `doctor [instance]` and `mirror <command> <instance>` for the optional creative mirror; `manage.sh help` lists everything.
 
 ### Health check
 

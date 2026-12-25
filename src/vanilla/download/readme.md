@@ -1,6 +1,8 @@
 # Fabric Server Mods
 
-This setup installs a set of Fabric mods designed to enhance server performance and functionality. All mods (except optional ones) are server-side only — clients don't need to install anything to join.
+When the server is a Fabric server, setup installs a set of Fabric mods for performance and server features. All mods except the optional ones are server-side only: players need nothing installed to join.
+
+Mods are installed only when `JAVA.SERVER.VANILLA.USE_FABRIC` is `true` in `variables.json`. `variables.example.json` ships it as `false`, which gives a plain vanilla server with no mods. The Default route of `main.sh` sets it to `true`.
 
 ## Categories
 
@@ -31,7 +33,7 @@ Add backend tools or server-side features:
 Nice-to-have, but not required for running or joining the server:
 
 * Xaeros World Map / Xaeros Minimap – Real-time mapping in-game or your browser as you explore. 
-  Note: To make Xaeros Mods not be required on client you need to set 'register*_status_effects = false'
+  Setup writes the config lines that keep these mods optional for players (see "Xaero's Minimap and World Map" in the main readme).
 * Simple Voice Chat – A working voice chat in Minecraft!
 * Enhanced Groups – Adds more features to the groups of Simple Voice Chat
 * JEI – Just Enough Items
@@ -42,7 +44,7 @@ Nice-to-have, but not required for running or joining the server:
 
 ## Configuration
 
-Edit variables.json in the root directory to choose which mods to install:
+Edit `variables.json` in the root directory to choose which mods to install (under `JAVA.SERVER.VANILLA`, next to `USE_FABRIC`):
 
 ```json
 "MODS": {
@@ -55,4 +57,4 @@ Change false to true to include optional mods.
 
 ### Note
 
-A mod may have required dependencies to run, in this case these mods will be installed aswell.
+A mod may require other mods to run. Setup installs those as well.
