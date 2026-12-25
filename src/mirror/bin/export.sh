@@ -80,8 +80,14 @@ recover_save_off() {
   [[ -e "$SAVE_OFF_MARKER" ]] || return 0
   if ! server_reachable; then
     # save-off does not survive a restart, so a stopped server needs nothing.
-    rm -f "$SAVE_OFF_MARKER"
-    return 0
+    if ! server_active; then
+      rm -f "$SAVE_OFF_MARKER"
+      return 0
+    fi
+    local msg="the server is running but does not answer, so saving may still be off. Type save-on in its console (screen -r $INSTANCE_NAME), or once it answers again run: bash $HERE/export.sh --scripts-dir $MIRROR_SCRIPTS_DIR --ensure-save-on"
+    # A normal run reports its failure through on_exit.
+    [[ "$MODE" != ensure-save-on ]] || mirror_notify mirror_export_failed "$msg"
+    mirror_die 1 "$msg"
   fi
   mirror_log WARN "a previous export died inside the save-off window; re-enabling saving"
   SAVE_OFF=1

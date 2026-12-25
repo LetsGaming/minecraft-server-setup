@@ -48,6 +48,7 @@ PULL_EXTRAS=""
 PULL_MODS=0
 WAS_RUNNING=1
 CACHE_CAP=0
+RECOVERY_FAILED=0
 
 validate_config() {
   local v
@@ -137,10 +138,6 @@ pull_extra() { rsync_watched "$1/_extras/$2" "$CACHE/_extras/$2"; }
 
 pull_mods() { rsync_watched "$1/_mods" "$CACHE/_mods" --include='/*.jar' --exclude='*'; }
 
-server_active() {
-  systemctl is-active --quiet "$INSTANCE_NAME.service" 2> /dev/null || session_running
-}
-
 say() { send_command "/say $1" > /dev/null 2>&1 || true; }
 
 stop_server() {
@@ -150,7 +147,6 @@ stop_server() {
     return 0
   fi
   WAS_RUNNING=1
-CACHE_CAP=0
   if ((MIRROR_WARN_SECONDS > 10)); then
     say "Mirror world refresh: server restarts in ${MIRROR_WARN_SECONDS} seconds."
     sleep $((MIRROR_WARN_SECONDS - 10))
@@ -159,12 +155,18 @@ CACHE_CAP=0
   sleep "${MIRROR_STOP_GRACE:-10}"
   : > "$STOPPED_MARKER"
   # shellcheck disable=SC2086  # the stop command is a command line on purpose
-  $MIRROR_STOP_CMD || mirror_die 1 "stop command failed: $MIRROR_STOP_CMD"
+  if ! $MIRROR_STOP_CMD; then
+    # A server that is still up was never stopped by this run; a leftover marker
+    # would start it again after the admin stops it.
+    server_active && rm -f "$STOPPED_MARKER"
+    mirror_die 1 "stop command failed: $MIRROR_STOP_CMD"
+  fi
   local i
   for ((i = 0; i < MIRROR_STOP_TIMEOUT; i += 2)); do
     server_active || { mirror_log INFO "the server stopped"; return 0; }
     sleep 2
   done
+  rm -f "$STOPPED_MARKER"
   mirror_die 1 "the server is still running after ${MIRROR_STOP_TIMEOUT}s; nothing was swapped"
 }
 
@@ -185,27 +187,26 @@ start_server() {
 
 dim_path() { printf '%s/dimensions/%s/%s\n' "$WORLD" "$1" "$2"; }
 
-# Puts the rollback copies of the extra folders and the mods folder back. The
-# rejected ones go to the given failed folder for analysis.
-restore_aux() { # <failed dir>
-  local name live
-  for name in $MIRROR_EXTRAS; do
-    [[ -d "$ROLLBACK/_extras/$name" ]] || continue
-    live="$WORLD/$name"
-    if [[ -d "$live" ]]; then
-      mkdir -p "$1/_extras"
-      mv -T -- "$live" "$1/_extras/$name"
-    fi
-    mv -T -- "$ROLLBACK/_extras/$name" "$live"
+# A folder under failed/ that nothing has been moved into yet.
+new_failed_dir() { # <name>
+  local dir="$FAILED/$1" n=2
+  while [[ -e "$dir" ]]; do
+    dir="$FAILED/$1-$n"
+    n=$((n + 1))
   done
-  if [[ -d "$ROLLBACK/_mods" ]]; then
-    if [[ -d "$SERVER_DIR/mods" ]]; then
-      mkdir -p "$1"
-      mv -T -- "$SERVER_DIR/mods" "$1/_mods"
-    fi
-    mv -T -- "$ROLLBACK/_mods" "$SERVER_DIR/mods"
-  fi
+  printf '%s\n' "$dir"
 }
+
+# Moves the live folder aside and the rollback copy into its place. The rollback
+# copy stays where it is when the live folder cannot be moved away.
+put_back() { # <rollback copy> <live folder> <where the live one goes>
+  if [[ -d "$2" ]]; then
+    mkdir -p "$(dirname "$3")" && mv -T -- "$2" "$3" || return 1
+  fi
+  mv -T -- "$1" "$2"
+}
+
+recover_command() { printf 'bash %s/pull.sh --scripts-dir %s --recover' "$HERE" "$MIRROR_SCRIPTS_DIR"; }
 
 # Builds the jars of the mods folder to swap in: the source's jars (minus
 # MIRROR_MODS_EXCLUDE) plus this server's own jars that match MIRROR_KEEP_MODS,
@@ -271,48 +272,54 @@ swap_in() {
   rm -f "$SWAP_JOURNAL"
 }
 
-# Puts the rollback copy back. The rejected data goes to $FAILED for analysis.
-swap_back() {
-  local tag=$1 dim d live
-  : > "$SWAP_JOURNAL"
+# Puts every rollback copy back; what it replaces goes to the given failed
+# folder. Every folder is tried, and the journal stays when one of them fails.
+# Callers may run this with errexit off, so each step is checked here.
+restore_previous() { # <failed dir>
+  local dim d name rc=0
+  : > "$SWAP_JOURNAL" || return 1
   for dim in $MIRROR_DIMS; do
     for d in $CHUNK_DIRS; do
       [[ -d "$ROLLBACK/$dim/$d" ]] || continue
-      live="$(dim_path "$dim" "$d")"
-      if [[ -d "$live" ]]; then
-        mkdir -p "$FAILED/$tag/$dim"
-        mv -T -- "$live" "$FAILED/$tag/$dim/$d"
-      fi
-      mv -T -- "$ROLLBACK/$dim/$d" "$live"
+      put_back "$ROLLBACK/$dim/$d" "$(dim_path "$dim" "$d")" "$1/$dim/$d" || rc=1
     done
   done
-  restore_aux "$FAILED/$tag"
+  for name in $MIRROR_EXTRAS; do
+    [[ -d "$ROLLBACK/_extras/$name" ]] || continue
+    put_back "$ROLLBACK/_extras/$name" "$WORLD/$name" "$1/_extras/$name" || rc=1
+  done
+  if [[ -d "$ROLLBACK/_mods" ]]; then
+    put_back "$ROLLBACK/_mods" "$SERVER_DIR/mods" "$1/_mods" || rc=1
+  fi
+  ((rc == 0)) || return 1
   rm -f "$SWAP_JOURNAL"
+}
+
+# Rejected snapshots are full world copies: keep at most the 2 newest, none
+# older than 7 days.
+prune_failed() {
+  local name
+  find "$FAILED" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf -- {} +
+  find "$FAILED" -mindepth 1 -maxdepth 1 -printf '%T@ %f\n' | sort -rn | tail -n +3 | cut -d' ' -f2- |
+    while IFS= read -r name; do rm -rf -- "${FAILED:?}/$name"; done
 }
 
 # A swap that was killed half way leaves some folders new and some old, which
 # would pair new chunks with old entities and points of interest. Every folder
 # that has a rollback copy is therefore put back, not only the missing ones; the
-# half-applied folders are kept under failed/recover.
+# half-applied folders are kept under failed/recover-<time>.
 recover() {
-  local dim d live repaired=0
+  local repaired=0 kept
   if [[ -e "$SWAP_JOURNAL" ]]; then
     mirror_log WARN "an interrupted swap was found; putting the previous chunk folders back"
-    for dim in $MIRROR_DIMS; do
-      for d in $CHUNK_DIRS; do
-        live="$(dim_path "$dim" "$d")"
-        if [[ -d "$ROLLBACK/$dim/$d" ]]; then
-          if [[ -d "$live" ]]; then
-            mkdir -p "$FAILED/recover/$dim"
-            mv -T -- "$live" "$FAILED/recover/$dim/$d"
-          fi
-          mv -T -- "$ROLLBACK/$dim/$d" "$live"
-          repaired=1
-        fi
-      done
-    done
-    restore_aux "$FAILED/recover"
-    rm -f "$SWAP_JOURNAL"
+    kept="$(new_failed_dir "recover-$(date -u +%Y%m%dT%H%M%SZ)")"
+    if ! restore_previous "$kept"; then
+      RECOVERY_FAILED=1
+      mirror_log ERROR "not every folder could be put back, so the server was not started. Fix the cause shown above (permissions, free space, disk errors), stop the server if it runs, then run: $(recover_command)" >&2
+      mirror_notify mirror_sync_failed "RECOVERY FAILED: not every folder could be put back; the server was not started. Run: $(recover_command)"
+      return 1
+    fi
+    repaired=1
   fi
   if [[ -e "$STOPPED_MARKER" ]] && ! server_active; then
     mirror_log WARN "the server was stopped by an interrupted sync, starting it"
@@ -330,7 +337,7 @@ on_exit() {
   local rc=$?
   trap - EXIT
   if ((rc != 0)) && [[ "$MODE" == pull ]] && ((DRY_RUN == 0)); then
-    recover || true
+    ((RECOVERY_FAILED)) || recover || true
     ((rc == EX_LOCKED)) || mirror_notify mirror_sync_failed "sync FAILED (rc=$rc): ${FAIL_REASON:-see journal}"
   fi
   exit "$rc"
@@ -406,7 +413,10 @@ main() {
   trap 'exit 130' INT
 
   validate_config
-  ((DRY_RUN)) || recover
+  if ((DRY_RUN == 0)); then
+    prune_failed || mirror_log WARN "could not remove old entries in $FAILED"
+    recover || mirror_die 1 "an interrupted sync could not be repaired; nothing was pulled"
+  fi
 
   mirror_log INFO "fetching manifest from $MIRROR_REMOTE"
   with_retries fetch_manifest || mirror_die "$EX_UNAVAILABLE" "could not fetch LATEST from $MIRROR_REMOTE (rc=$?)"
@@ -551,7 +561,7 @@ main() {
   if start_server; then
     printf '%s\n' "$stamp" > "$APPLIED"
     [[ "$MIRROR_KEEP_ROLLBACK" == true ]] || rm -rf -- "${ROLLBACK:?}"
-    find "$FAILED" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf -- {} +
+    prune_failed || mirror_log WARN "could not remove old entries in $FAILED"
     mirror_log SUCCESS "applied snapshot $stamp"
     mirror_notify mirror_sync_complete "mirror refreshed to snapshot $stamp"
     exit 0
@@ -562,9 +572,16 @@ main() {
   $MIRROR_STOP_CMD || true
   local i
   for ((i = 0; i < MIRROR_STOP_TIMEOUT; i += 2)); do server_active || break; sleep 2; done
-  swap_back "$stamp"
+  if server_active; then
+    rm -f "$STOPPED_MARKER"
+    mirror_die 1 "snapshot $stamp did not start and the server is still running, so nothing was rolled back. The previous folders are in $ROLLBACK until the next sync deletes them. To go back to them, stop the server, run: touch $SWAP_JOURNAL && $(recover_command) and then start the server"
+  fi
+  local rejected
+  rejected="$(new_failed_dir "$stamp")"
+  restore_previous "$rejected" ||
+    mirror_die 1 "snapshot $stamp did not start and not every folder could be put back; the server was not started. Fix the cause shown above, then run: $(recover_command)"
   if start_server; then
-    mirror_die 1 "snapshot $stamp was rejected and rolled back; the rejected data is in $FAILED/$stamp"
+    mirror_die 1 "snapshot $stamp was rejected and rolled back; the rejected data is in $rejected"
   fi
   mirror_die 1 "rolled back, but the server still does not start; check it by hand"
 }

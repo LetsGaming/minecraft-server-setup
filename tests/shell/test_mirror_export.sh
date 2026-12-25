@@ -241,4 +241,27 @@ test_too_little_free_space_stops_before_anything_is_copied() {
   assert_eq "0" "$(shim_calls 'save-off')" "and no save window was opened"
 }
 
+# RCON that does not answer while the server session is still there.
+rcon_dead() {
+  use_rcon_shim
+  mirror_set "$T/src" USE_RCON true
+  mirror_set "$T/src" RCON_PASSWORD pw
+  export NODE_SHIM_RCON_RC=1
+}
+
+test_a_running_server_that_does_not_answer_keeps_the_save_off_marker() {
+  mirror_setup || return 0
+  mkdir -p "$T/src/mirror/export"
+  : > "$T/src/mirror/export/.save-off-active"
+  rcon_dead
+  run_job src "$EXPORT_SH" --ensure-save-on
+  assert_nonzero "$RC" "it is reported as a failure"
+  assert_exists "$T/src/mirror/export/.save-off-active" "the marker stays"
+  assert_contains "$OUT" "save-on" "with the command that turns saving back on"
+  run_job src "$EXPORT_SH"
+  assert_nonzero "$RC" "an export does not go on either"
+  assert_exists "$T/src/mirror/export/.save-off-active" "and the marker still stays"
+  assert_eq "" "$(snapshot_dir src)" "nothing is published"
+}
+
 run_tests

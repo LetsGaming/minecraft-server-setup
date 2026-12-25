@@ -95,6 +95,11 @@ mirror_load() {
   CHUNK_DIRS="region entities poi"
 }
 
+# True while the server process exists, whether or not it answers commands.
+server_active() {
+  systemctl is-active --quiet "$INSTANCE_NAME.service" 2> /dev/null || session_running
+}
+
 # mirror_require <role>: the role this job belongs to must be configured.
 mirror_require() {
   [[ "$MIRROR_ENABLED" == true ]] || mirror_die "$EX_CONFIG" "the mirror is not enabled for $INSTANCE_NAME (MIRROR_ENABLED is not true; run mirror.sh setup)"

@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An interrupted or rejected mirror sync no longer starts the server on a half-restored world and no longer moves folders under a server that did not stop. Each recovery uses its own folder; when a move fails the journal is kept, the server stays stopped and the message names the recover command. The export keeps the "saving is off" marker when a running server does not answer.
+- After a failed stop, a later mirror sync no longer starts a server that you stopped on purpose.
+- Rejected mirror snapshots no longer fill the disk: every sync keeps at most the two newest and none older than 7 days, also when the sync itself fails.
 - A text seed for a creative mirror target is refused before anything is installed (the seed must be a whole number, as `mirror.sh prepare` requires), and the Guided setup asks for the survival world's seed when the role is target.
 - A creative mirror target created by `main.sh` respects `"SYNC_MODS": false` in the `MIRROR` block of `variables.json`. Before, setup always switched the mod sync on, so the survival server's mods ran on the creative server against the setting.
 - A modpack setup unpacks the server pack before it writes your settings. A pack that ships its own `server.properties` or `variables.txt` no longer replaces your port, whitelist, RCON and Java memory settings.

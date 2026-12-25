@@ -282,7 +282,7 @@ test_recover_puts_back_a_half_applied_swap_consistently() {
   assert_rc 0 "$RC" "recovery succeeds"
   assert_eq "tgt-region-0" "$(region r.0.0.mca)" "the old region folder is back"
   assert_eq "tgt-entities" "$(cat "$w/entities/r.0.0.mca")" "next to the old entities"
-  assert_eq "src-region-0" "$(cat "$sync/failed/recover/minecraft/overworld/region/r.0.0.mca")" "the half-applied folder is kept for a look"
+  assert_eq "src-region-0" "$(cat "$sync"/failed/recover-*/minecraft/overworld/region/r.0.0.mca)" "the half-applied folder is kept for a look"
   assert_missing "$sync/SWAP_IN_PROGRESS" "the journal is cleared"
 }
 
@@ -474,6 +474,143 @@ test_the_space_check_uses_the_real_sizes_not_the_caps() {
   mirror_set "$T/tgt" MIRROR_TRANSFER_SLACK_MB 1
   run_job tgt "$PULL_SH" --dry-run
   assert_rc 0 "$RC" "huge caps do not make a small pull look too big"
+}
+
+# mv that refuses every move into a destination containing MV_FAIL.
+mv_shim() {
+  cat > "$T/bin/mv" <<'SH'
+#!/bin/bash
+if [[ -n "${MV_FAIL:-}" && "${*: -1}" == *"$MV_FAIL"* ]]; then
+  echo "mv: cannot move to '${*: -1}': Input/output error" >&2
+  exit 1
+fi
+exec /bin/mv "$@"
+SH
+  chmod +x "$T/bin/mv"
+}
+
+# A swap killed after the region folder was replaced, with the server stopped by it.
+half_applied_swap() {
+  local sync="$T/tgt/mirror/sync" w="$TW/minecraft/overworld"
+  mkdir -p "$sync/rollback/minecraft/overworld"
+  mv "$w/region" "$sync/rollback/minecraft/overworld/region"
+  mkdir -p "$w/region"; echo "src-region-0" > "$w/region/r.0.0.mca"
+  : > "$sync/SWAP_IN_PROGRESS"
+}
+
+# start.sh whose first start never reaches "Done"; later ones do.
+first_start_fails() {
+  cat > "$T/tgt/start.sh" <<SH
+#!/bin/bash
+n=\$(cat "$T/tgt/starts" 2>/dev/null || echo 0); n=\$((n+1)); echo \$n > "$T/tgt/starts"
+echo start >> "$T/tgt/calls"
+touch "$SHIM_STATE/screen_running"
+[ "\$n" -ge 2 ] && echo "[00:00:09] [Server thread/INFO]: Done (3.210s)! For help, type \"help\"" >> "$T/tgt/server/logs/latest.log"
+exit 0
+SH
+  mirror_set "$T/tgt" MIRROR_START_TIMEOUT 2
+}
+
+test_a_second_recovery_gets_its_own_folder_and_restores_everything() {
+  pull_setup || return 0
+  local sync="$T/tgt/mirror/sync"
+  mkdir -p "$sync/failed/recover/minecraft/overworld/region" "$sync/failed/recover/_mods" "$sync/rollback/_mods"
+  echo earlier > "$sync/failed/recover/minecraft/overworld/region/r.0.0.mca"
+  touch "$sync/failed/recover/_mods/earlier.jar" "$sync/rollback/_mods/previous.jar"
+  half_applied_swap
+  run_job tgt "$PULL_SH" --recover
+  assert_rc 0 "$RC" "recovery succeeds"
+  assert_eq "tgt-region-0" "$(region r.0.0.mca)" "the old region folder is back"
+  assert_exists "$T/tgt/server/mods/previous.jar" "and the old mods folder"
+  assert_eq "earlier" "$(cat "$sync/failed/recover/minecraft/overworld/region/r.0.0.mca")" "the earlier recovery is untouched"
+  assert_eq "src-region-0" "$(cat "$sync"/failed/recover-*/minecraft/overworld/region/r.0.0.mca)" "this one has its own folder"
+  assert_missing "$sync/SWAP_IN_PROGRESS" "the journal is cleared"
+}
+
+test_a_recovery_that_cannot_move_keeps_the_journal_and_the_server_stopped() {
+  pull_setup || return 0
+  local sync="$T/tgt/mirror/sync"
+  half_applied_swap
+  : > "$sync/STOPPED_BY_SYNC"
+  rm -f "$SHIM_STATE/screen_running"
+  mv_shim
+  MV_FAIL=/failed/ run_job tgt "$PULL_SH"
+  assert_nonzero "$RC" "the run fails"
+  assert_exists "$sync/SWAP_IN_PROGRESS" "the journal is kept"
+  assert_eq "" "$(calls)" "the server is not started"
+  assert_eq "tgt-region-0" "$(cat "$sync/rollback/minecraft/overworld/region/r.0.0.mca")" "the previous folder is still there"
+  assert_contains "$OUT" "--recover" "and the output says how to repair"
+  run_job tgt "$PULL_SH" --recover
+  assert_rc 0 "$RC" "once the cause is gone the recovery finishes"
+  assert_eq "tgt-region-0" "$(region r.0.0.mca)" "with the old folder back"
+  assert_eq "start " "$(calls)" "and the server started"
+}
+
+test_a_rollback_of_a_snapshot_rejected_before_uses_another_folder() {
+  pull_setup || return 0
+  local sync="$T/tgt/mirror/sync" stamp
+  stamp="$(mirror_manifest_get snapshot "$T/src/mirror/export/LATEST")"
+  mkdir -p "$sync/failed/$stamp/minecraft/overworld/region"
+  echo earlier > "$sync/failed/$stamp/minecraft/overworld/region/r.0.0.mca"
+  first_start_fails
+  run_job tgt "$PULL_SH"
+  assert_rc 1 "$RC" "the run fails"
+  assert_contains "$OUT" "was rejected and rolled back" "the rollback completes"
+  assert_eq "tgt-region-0" "$(region r.0.0.mca)" "the previous region folder is back"
+  assert_eq "earlier" "$(cat "$sync/failed/$stamp/minecraft/overworld/region/r.0.0.mca")" "the earlier rejected data is untouched"
+  assert_eq "src-region-0" "$(cat "$sync/failed/$stamp"-*/minecraft/overworld/region/r.0.0.mca)" "the new one is next to it"
+}
+
+test_a_rollback_that_cannot_move_keeps_the_journal_and_the_server_stopped() {
+  pull_setup || return 0
+  first_start_fails
+  mv_shim
+  MV_FAIL=/failed/ run_job tgt "$PULL_SH"
+  assert_rc 1 "$RC" "the run fails"
+  assert_exists "$T/tgt/mirror/sync/SWAP_IN_PROGRESS" "the journal is kept"
+  assert_eq "stop start stop " "$(calls)" "the server is not started on a half restored world"
+}
+
+test_a_rollback_does_not_move_folders_under_a_server_that_did_not_stop() {
+  pull_setup || return 0
+  first_start_fails
+  # the first stop works, the one before the rollback does nothing
+  cat > "$T/tgt/stop.sh" <<SH
+#!/bin/bash
+echo stop >> "$T/tgt/calls"
+[ -e "$T/tgt/starts" ] || rm -f "$SHIM_STATE/screen_running"
+SH
+  mirror_set "$T/tgt" MIRROR_STOP_TIMEOUT 4
+  run_job tgt "$PULL_SH"
+  assert_rc 1 "$RC" "the run fails"
+  assert_contains "$OUT" "still running" "and says why"
+  assert_eq "src-region-0" "$(region r.0.0.mca)" "nothing was swapped under the running server"
+  assert_eq "tgt-region-0" "$(cat "$T/tgt/mirror/sync/rollback/minecraft/overworld/region/r.0.0.mca")" "the previous folders are kept"
+  assert_missing "$T/tgt/mirror/sync/STOPPED_BY_SYNC" "a later stop by the admin is not undone"
+}
+
+test_a_failed_stop_does_not_leave_a_marker_that_restarts_the_server_later() {
+  pull_setup || return 0
+  printf '#!/bin/bash\nexit 1\n' > "$T/tgt/stop.sh"
+  run_job tgt "$PULL_SH"
+  assert_rc 1 "$RC" "the run fails"
+  assert_missing "$T/tgt/mirror/sync/STOPPED_BY_SYNC" "the server stayed up, so there is nothing to restart"
+  rm -f "$SHIM_STATE/screen_running"
+  run_job tgt "$PULL_SH" --recover
+  assert_eq "" "$(calls)" "a server the admin stopped stays stopped"
+}
+
+test_old_rejected_snapshots_are_pruned_even_when_the_run_fails() {
+  pull_setup || return 0
+  local failed="$T/tgt/mirror/sync/failed" n
+  for n in 1 2 3 4; do mkdir -p "$failed/r$n"; touch -d "$((5 - n)) hours ago" "$failed/r$n"; done
+  export SSH_SHIM_FAIL=1
+  run_job tgt "$PULL_SH"
+  assert_rc 69 "$RC" "the source is unreachable"
+  assert_eq "r3 r4 " "$(ls "$failed" | tr '\n' ' ')" "only the two newest are kept"
+  touch -d '9 days ago' "$failed/r3"
+  run_job tgt "$PULL_SH"
+  assert_eq "r4 " "$(ls "$failed" | tr '\n' ' ')" "one older than 7 days goes too"
 }
 
 run_tests
