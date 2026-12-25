@@ -49,8 +49,10 @@ if ! bk_private_dir "$BACKUP_BASE/.meta"; then
 fi
 KNOWN_ARCHIVE_TYPES=(daily weekly monthly update)
 # Legacy archives (no sidecar) are checked with a full decompression, which is
-# the expensive part of a cleanup run; at most this many per run.
-LEGACY_CHECKS_LEFT=2
+# the expensive part of a cleanup run. The sidecar migration may do this many
+# per run, and so may each search for a tier's protected archive.
+LEGACY_CHECKS_PER_RUN=2
+LEGACY_CHECKS_LEFT=$LEGACY_CHECKS_PER_RUN
 
 # remove_file <path>: delete one archive or jar and its sidecar. A file that
 # cannot be removed is reported and skipped; one bad file must not abort the
@@ -136,9 +138,10 @@ archive_is_valid() {
 # a tier, which is never deleted, so retention can thin a tier out but not empty
 # it of anything usable. The result is a variable, not output: archive_is_valid
 # prints notes and counts its checks, and both would be lost or mixed into the
-# name inside a command substitution.
+# name inside a command substitution. Each tier gets its own count of full
+# checks, so a tier is not left unprotected because an earlier one used them.
 protected_archive() {
-  local file
+  local file LEGACY_CHECKS_LEFT=$LEGACY_CHECKS_PER_RUN
   PROTECTED_ARCHIVE=""
   while IFS= read -r file; do
     [[ -n "$file" ]] || continue
