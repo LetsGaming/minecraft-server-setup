@@ -152,10 +152,12 @@ run_modpack_setup() {
   log "Downloading additional mods..."
   run_or_echo "node \"$SCRIPT_DIR/src/setup/download/download_mods.js\""
 
-  run_setup_steps
-
+  # Before the setup steps: a server pack may ship server.properties and
+  # variables.txt, and the configured values are written on top of them.
   log "Unpacking modpack..."
   run_or_echo "bash \"$SCRIPT_DIR/src/setup/structure/unpack_modpack.sh\""
+
+  run_setup_steps
 }
 
 run_vanilla_setup() {

@@ -251,4 +251,50 @@ test_a_modpack_with_a_symbolic_link_is_refused() {
   assert_missing "$R/instances/testinst/link" "nothing was extracted"
 }
 
+test_the_configured_values_win_over_files_the_server_pack_ships() {
+  setup
+  if ! command -v zip > /dev/null 2>&1 || ! command -v unzip > /dev/null 2>&1; then skip "pack files" "zip or unzip is missing"; return; fi
+  local suite="$T/suite" instance="$R/instances/testinst"
+  mkdir -p "$suite/src/setup/download/temp/mods"
+  cp -r "$REPO/src/common" "$suite/src/common"
+  cp -r "$REPO/src/setup/common" "$REPO/src/setup/structure" "$REPO/src/setup/variables" "$suite/src/setup/"
+  node -e '
+    const v = require(process.argv[1]);
+    v.INSTANCE_NAME = "testinst";
+    v.TARGET_DIR_NAME = "mc-root";
+    v.JAVA.SERVER.PORT = 25570;
+    require("fs").writeFileSync(process.argv[2], JSON.stringify(v));
+  ' "$REPO/variables.example.json" "$suite/variables.json"
+  : > "$suite/src/setup/download/temp/mods/extra.jar"
+  mkdir -p "$T/pack/mods"
+  printf 'server-port=25565\nview-distance=12\n' > "$T/pack/server.properties"
+  printf 'JAVA_ARGS="-Xmx1G"\nPACK_SETTING=keep\n' > "$T/pack/variables.txt"
+  echo data > "$T/pack/mods/packed.jar"
+  (cd "$T/pack" && zip -q -r "$suite/src/setup/download/temp/server-pack.zip" .)
+
+  # Downloads and the steps outside the instance folder are not run.
+  OUT="$(
+    export SCRIPT_DIR="$suite"
+    log() { :; }
+    run_or_echo() {
+      case "$1" in
+        *create_directories* | *unpack_modpack* | *set_server_*) eval "$1" ;;
+      esac
+    }
+    source "$suite/src/common/setup.sh"
+    run_modpack_setup 2>&1
+  )"
+  RC=$?
+  assert_rc 0 "$RC" "the modpack setup runs"
+  local props vars
+  props="$(cat "$instance/server.properties")"
+  vars="$(cat "$instance/variables.txt")"
+  assert_contains "$props" "server-port=25570" "the configured port is kept"
+  assert_contains "$props" "view-distance=12" "the pack's other settings stay"
+  assert_contains "$vars" "-Xmx12G" "the configured Java memory is kept"
+  assert_contains "$vars" "PACK_SETTING=keep" "the pack's other lines stay"
+  assert_exists "$instance/mods/packed.jar" "the pack's mods are there"
+  assert_exists "$instance/mods/extra.jar" "the downloaded mods are moved in"
+}
+
 run_tests
