@@ -61,6 +61,7 @@ function runSetServerProperties(serverVars, existingProps) {
       INSTANCE_NAME: "s",
       TARGET_DIR_NAME: "mc",
       BACKUPS: {
+        BACKUPS_PATH: "none",
         COMPRESSION_LEVEL: 3, MAX_STORAGE_GB: 10, MAX_HOURLY_BACKUPS: 1,
         MAX_DAILY_BACKUPS: 1, MAX_WEEKLY_BACKUPS: 1, MAX_MONTHLY_BACKUPS: 1,
       },

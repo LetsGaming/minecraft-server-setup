@@ -56,6 +56,13 @@ function loadVariables() {
 
   // ── BACKUPS ──
   const backups = data.BACKUPS;
+  const backupsPath = backups.BACKUPS_PATH;
+  if (typeof backupsPath !== "string" || (backupsPath !== "none" && !backupsPath.startsWith("/"))) {
+    throw new Error(
+      'BACKUPS.BACKUPS_PATH must be "none" (backups go into the install folder) or an absolute path that starts with / ' +
+        '(for example "/mnt/backups"). Set it in variables.json.',
+    );
+  }
   // These land in shell arithmetic and zstd flags in the deployed scripts, so a
   // fraction or a string would break backups and cleanup at run time.
   if (!Number.isInteger(backups.COMPRESSION_LEVEL) || backups.COMPRESSION_LEVEL < 1 || backups.COMPRESSION_LEVEL > 19) {

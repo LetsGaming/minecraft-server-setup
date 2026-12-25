@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `BACKUPS.BACKUPS_PATH` in `variables.json` must be `"none"` or a path that starts with `/`. A missing key was written as the folder name `undefined`, and a relative path depended on where a job happened to run. Setup now stops with a message that says what to write.
 - `main.sh --y --api-server` with an existing `variables.json` no longer stops silently with exit code 1 before setup starts.
 - Without RCON, the wait for a started server reads a new `latest.log` from its beginning. When the new log had already grown past the size of the old one, the "Done" line could be missed and a server that was up was reported as not started.
 - Applying a chunk prune reads each affected region once for its safety check instead of twice, which shortens the time the server stays stopped. A region whose fresh cache entry could not be written is still read directly.

@@ -25,6 +25,7 @@ const BASE = {
   INSTANCE_NAME: "survival",
   TARGET_DIR_NAME: "mc",
   BACKUPS: {
+    BACKUPS_PATH: "none",
     COMPRESSION_LEVEL: 3,
     MAX_STORAGE_GB: 10,
     MAX_HOURLY_BACKUPS: 5,
@@ -82,6 +83,22 @@ test("backup numbers that reach shell arithmetic must be whole numbers", () => {
   assert.throws(() => load({ ...BASE, BACKUPS: { ...BASE.BACKUPS, MAX_UPDATE_BACKUPS: 1.5 } }), /MAX_UPDATE_BACKUPS/);
   // Whole numbers pass this check and stop at the next missing section instead.
   assert.throws(() => load(BASE), /SERVER/);
+});
+
+test("BACKUPS.BACKUPS_PATH must be \"none\" or an absolute path", () => {
+  const message = /^Error: BACKUPS\.BACKUPS_PATH must be "none" .* or an absolute path that starts with \/ .*variables\.json/;
+  const { BACKUPS_PATH, ...without } = BASE.BACKUPS;
+  assert.throws(() => load({ ...BASE, BACKUPS: without }), message, "missing key");
+  for (const bad of ["", "backups", "./backups", "~/backups", "None", null, false, 5, ["/a"]]) {
+    assert.throws(
+      () => load({ ...BASE, BACKUPS: { ...BASE.BACKUPS, BACKUPS_PATH: bad } }),
+      message,
+      `BACKUPS_PATH=${JSON.stringify(bad)}`,
+    );
+  }
+  for (const ok of ["none", "/mnt/backups"]) {
+    assert.throws(() => load({ ...BASE, BACKUPS: { ...BASE.BACKUPS, BACKUPS_PATH: ok } }), /SERVER/, `BACKUPS_PATH=${ok}`);
+  }
 });
 
 test("the restart interval must divide 24 or be whole days", () => {
