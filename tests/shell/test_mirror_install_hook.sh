@@ -85,6 +85,14 @@ test_a_target_is_set_up_then_prepared_with_the_configured_seed() {
   assert_contains "$OUT" "docs/mirror.md" "the pairing is pointed out"
 }
 
+test_a_target_that_switches_the_mods_sync_off_keeps_its_own_mods() {
+  setup || { skip "mirror hook" "node is not available"; return 0; }
+  config '{"MIRROR":{"ENABLED":true,"ROLE":"target","REMOTE":"mcsync@survival.example","SYNC_MODS":false},"JAVA":{"SERVER":{"SEED":"7"}}}'
+  hook
+  assert_contains "$(logged)" "setup target" "the target is set up"
+  assert_not_contains "$(logged)" "--sync-mods" "the mods sync is not switched on against the setting"
+}
+
 test_a_deployed_api_wrapper_is_refreshed_after_the_target_is_prepared() {
   setup || { skip "mirror hook" "node is not available"; return 0; }
   config '{"MIRROR":{"ENABLED":true,"ROLE":"target","REMOTE":"mcsync@survival.example"},"JAVA":{"SERVER":{"SEED":"7"}}}'

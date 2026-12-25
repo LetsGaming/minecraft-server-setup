@@ -59,9 +59,11 @@ run_mirror_setup() {
       NO_START=true
       return 0
     fi
-    # A server created as a target runs the source's mods and takes over its
-    # EssentialCommands homes, unless variables.json lists its own MIRROR.EXTRAS.
-    args+=(--source "$host" --sync-mods)
+    # A server created as a target runs the source's mods, unless variables.json
+    # says "SYNC_MODS": false, and takes over its EssentialCommands homes, unless
+    # variables.json lists its own MIRROR.EXTRAS.
+    args+=(--source "$host")
+    node -e "process.exit((require('$SCRIPT_DIR/variables.json').MIRROR||{}).SYNC_MODS===false?0:1)" 2> /dev/null || args+=(--sync-mods)
     node -e "process.exit((require('$SCRIPT_DIR/variables.json').MIRROR||{}).EXTRAS?0:1)" 2> /dev/null || args+=(--homes)
   fi
   printf -v cmd '%q ' bash "$SCRIPT_DIR/mirror.sh" "${args[@]}"
