@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A text seed for a creative mirror target is refused before anything is installed (the seed must be a whole number, as `mirror.sh prepare` requires), and the Guided setup asks for the survival world's seed when the role is target.
 - A creative mirror target created by `main.sh` respects `"SYNC_MODS": false` in the `MIRROR` block of `variables.json`. Before, setup always switched the mod sync on, so the survival server's mods ran on the creative server against the setting.
 - A modpack setup unpacks the server pack before it writes your settings. A pack that ships its own `server.properties` or `variables.txt` no longer replaces your port, whitelist, RCON and Java memory settings.
 - `BACKUPS.BACKUPS_PATH` in `variables.json` must be `"none"` or a path that starts with `/`. A missing key was written as the folder name `undefined`, and a relative path depended on where a job happened to run. Setup now stops with a message that says what to write.

@@ -151,4 +151,20 @@ test_validators_match_load_variables() {
   assert_eq "" "$mismatches" "bash and node agree on every instance name"
 }
 
+test_mirror_seed() {
+  setup
+  source "$REPO/src/wizard/validators.sh"
+  local v rc
+  for v in 0 42 -446251370538060616; do
+    rc=0
+    validate_mirror_seed "$v" > /dev/null || rc=$?
+    assert_rc 0 "$rc" "accepts $v"
+  done
+  for v in "" myworld 12ab 1.5 - "4 2"; do
+    rc=0
+    validate_mirror_seed "$v" > /dev/null || rc=$?
+    assert_rc 1 "$rc" "refuses '$v'"
+  done
+}
+
 run_tests

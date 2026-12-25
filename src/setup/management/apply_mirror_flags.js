@@ -11,7 +11,7 @@
 const fs = require("fs");
 
 const HOST_RE = /^[A-Za-z0-9._:-]+$/;
-const SEED_RE = /^-?[A-Za-z0-9_.-]{1,64}$/;
+const SEED_RE = /^-?[0-9]+$/;
 
 function normaliseRemote(remote) {
   const host = String(remote).replace(/^mcsync@/, "");
@@ -27,7 +27,7 @@ function applyMirrorFlags(file, { remote, seed }) {
   if (remote) mirror.REMOTE = normaliseRemote(remote);
   data.MIRROR = mirror;
   if (seed !== undefined && seed !== "") {
-    if (!SEED_RE.test(String(seed))) throw new Error("the mirror seed may only contain letters, digits, - _ . (the survival world's level-seed)");
+    if (!SEED_RE.test(String(seed))) throw new Error("the mirror seed must be a number: an optional minus sign and digits, as the survival server's /seed shows it");
     data.JAVA = data.JAVA || {};
     data.JAVA.SERVER = data.JAVA.SERVER || {};
     data.JAVA.SERVER.SEED = String(seed);

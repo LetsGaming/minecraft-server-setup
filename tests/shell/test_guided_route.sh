@@ -63,13 +63,14 @@ test_guided_mirror_answers_are_written_as_the_mirror_block_and_shown_in_the_summ
   setup
   export NODE_SHIM_RC=1
   printf '%s\n' "0|my-world" "0|vanilla" "0|latest" "0|2G" "0|6" > "$T/replies"
-  # the tail with its last answer (mirror: no) replaced by yes, target, an address
-  printf '%s\n' "${TAIL_REPLIES%$'\n1|'}" "0|" "0|target" "0|mcsync@192.168.1.20" >> "$T/replies"
+  # the tail with its last answer (mirror: no) replaced by yes, target, an address, a seed
+  printf '%s\n' "${TAIL_REPLIES%$'\n1|'}" "0|" "0|target" "0|mcsync@192.168.1.20" "0|myworld" "0|" "0|-4172144997902289642" >> "$T/replies"
   local out
   out="$(drive $'y\ny\n')"
   assert_contains "$out" "rc=0" "finishes"
   assert_eq '{"ENABLED":true,"ROLE":"target","REMOTE":"mcsync@192.168.1.20"}' "$(cfg .MIRROR)" "the block is written from the answers"
   assert_contains "$out" "Creative mirror:     target" "the summary names the role"
+  assert_eq '"-4172144997902289642"' "$(cfg .JAVA.SERVER.SEED)" "the survival seed is written as text, after a non-number was refused"
 }
 
 test_guided_mirror_off_leaves_the_block_inert_and_asks_nothing_more() {
@@ -88,7 +89,7 @@ test_guided_mirror_asks_again_for_an_address_that_is_not_mcsync_at_something() {
   setup
   export NODE_SHIM_RC=1
   printf '%s\n' "0|my-world" "0|vanilla" "0|latest" "0|2G" "0|6" > "$T/replies"
-  printf '%s\n' "${TAIL_REPLIES%$'\n1|'}" "0|" "0|target" "0|survival.example" "0|root@survival.example" "0|mcsync@survival.example" >> "$T/replies"
+  printf '%s\n' "${TAIL_REPLIES%$'\n1|'}" "0|" "0|target" "0|survival.example" "0|root@survival.example" "0|mcsync@survival.example" "0|1" >> "$T/replies"
   local out
   out="$(drive $'y\ny\n')"
   assert_contains "$out" "rc=0" "finishes once a valid address is given"
@@ -248,6 +249,7 @@ test_help_texts_use_plain_language() {
   text="$(wizard_manifest | cut -f9,10)"
   assert_contains "$text" "memory (RAM)" "memory explained"
   assert_contains "$text" "whitelist is a list" "whitelist explained"
+  assert_not_contains "$text" "seed option" "no pointer to a setting the wizard does not have"
   if grep -qiE '\b(heap|xmx|xms|gc|rcon|jvm)\b' <<< "$text"; then
     assert_eq "no jargon" "jargon found" "help texts avoid jargon"
   else

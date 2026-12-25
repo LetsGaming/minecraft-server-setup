@@ -79,6 +79,9 @@ test_given_values_are_validated() {
   assert_rc 1 "$RC" "bad host refused"
   MIRROR_TARGET=true MIRROR_REMOTE="h.lan" MIRROR_SEED='1;2' MIRROR_SOURCE=false check default < /dev/null
   assert_rc 1 "$RC" "bad seed refused"
+  MIRROR_TARGET=true MIRROR_REMOTE="h.lan" MIRROR_SEED='myworld' MIRROR_SOURCE=false check default < /dev/null
+  assert_rc 1 "$RC" "a text seed is refused before anything is installed"
+  assert_contains "$OUT" "number" "and says a number is needed"
   MIRROR_TARGET=true MIRROR_REMOTE="mcsync@h.lan" MIRROR_SEED='-9' MIRROR_SOURCE=false check default < /dev/null
   assert_rc 0 "$RC" "good values pass"
 }

@@ -257,7 +257,7 @@ test_manifest_records_are_well_formed() {
     case "${_ENGINE_F[3]%%:*}" in input | password | yesno | menu | radiolist | checklist) ;; *) assert_eq ok "bad widget ${_ENGINE_F[3]}" "widget of $id" ;; esac
     n=$(( n + 1 ))
   done < <(wizard_manifest)
-  assert_eq 18 "$n" "guided steps present"
+  assert_eq 19 "$n" "guided steps present"
   fields="$(wizard_manifest | cut -f1 | tr '\n' ' ')"
   assert_contains "$fields" "instance_name server_kind" "ids in order"
   assert_not_contains "$(wizard_manifest | cut -f6)" "default" "Default route shows no steps"
@@ -291,6 +291,18 @@ test_every_manifest_detector_exists() {
     case "$spec" in detect:*) declare -F "${spec#detect:}" > /dev/null || missing="$missing $spec" ;; esac
   done < <(wizard_manifest)
   assert_eq "" "$missing" "unknown detectors"
+}
+
+test_the_mirror_seed_is_asked_for_a_target_only() {
+  setup
+  local out base
+  base=$'0|my-server\n0|fabric\n'"${REST_REPLIES%$'\n1|'}"$'\n0|\n'
+  out="$(run_engine guided "$base"$'0|target\n0|mcsync@h.lan\n0|-77')"
+  assert_contains "$out" "rc=0" "finished"
+  assert_contains "$out" "JAVA.SERVER.SEED=-77" "a target is asked for the survival seed"
+  out="$(run_engine guided "$base"$'0|source')"
+  assert_contains "$out" "rc=0" "finished"
+  assert_not_contains "$out" "JAVA.SERVER.SEED" "a source is not"
 }
 
 run_tests

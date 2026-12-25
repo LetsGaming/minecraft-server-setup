@@ -32,7 +32,7 @@ mirror_flags_check() {
     MIRROR_REMOTE="$(_mirror_ask "Address of the survival server (host or IP): ")"
   fi
   if [[ -z "${MIRROR_SEED:-}" ]] && ui_is_interactive; then
-    MIRROR_SEED="$(_mirror_ask "Seed of the survival world (level-seed in its server.properties): ")"
+    MIRROR_SEED="$(_mirror_ask "Seed of the survival world (the number its /seed command shows): ")"
   fi
   if [[ -z "${MIRROR_REMOTE:-}" || -z "${MIRROR_SEED:-}" ]]; then
     ui_notice error "--mirror-target needs the survival server and its world seed: add --mirror-remote=<host-or-ip> --mirror-seed=<level-seed>. Nothing was changed." >&2
@@ -43,8 +43,8 @@ mirror_flags_check() {
     ui_notice error "--mirror-remote must be a host name or address (optionally mcsync@host). Nothing was changed." >&2
     exit 1
   fi
-  if [[ ! "$MIRROR_SEED" =~ ^-?[A-Za-z0-9_.-]{1,64}$ ]]; then
-    ui_notice error "--mirror-seed may only contain letters, digits, - _ . Nothing was changed." >&2
+  if [[ ! "$MIRROR_SEED" =~ ^-?[0-9]+$ ]]; then
+    ui_notice error "--mirror-seed must be a number: an optional minus sign and digits, as the survival server's /seed shows it. Nothing was changed." >&2
     exit 1
   fi
 }

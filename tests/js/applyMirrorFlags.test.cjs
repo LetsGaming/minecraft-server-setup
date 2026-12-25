@@ -49,6 +49,12 @@ test("an invalid host or seed is rejected and the file is untouched", () => {
   assert.strictEqual(fs.readFileSync(f, "utf8"), before);
 });
 
+test("a seed is a whole number, the only kind prepare.sh accepts", () => {
+  for (const seed of ["myworld", "12ab", "1.5", "-", "--3"]) {
+    assert.throws(() => applyMirrorFlags(tmpConfig(), { remote: "h", seed }), /seed.*number/, seed);
+  }
+});
+
 test("the result passes loadVariables validation shape for MIRROR", () => {
   const f = tmpConfig();
   applyMirrorFlags(f, { remote: "h.lan", seed: "7" });

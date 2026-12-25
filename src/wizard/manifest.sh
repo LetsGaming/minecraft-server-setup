@@ -99,5 +99,9 @@ wizard_manifest() {
 
   _wm mirror_remote MIRROR.REMOTE string input "" guided validate_mirror_remote mirror_role=target \
     "Survival server address" \
-    "Where the survival server is, written as mcsync@address. The read-only account mcsync is created there by the mirror setup. For a new creative server, set the same seed as the survival world (the Minecraft seed option) before you continue."
+    "Where the survival server is, written as mcsync@address. The read-only account mcsync is created there by the mirror setup."
+
+  _wm mirror_seed JAVA.SERVER.SEED string input "" guided validate_mirror_seed mirror_role=target \
+    "Survival world seed" \
+    "The creative server needs the same world seed as the survival server. Run /seed on the survival server and type the number it shows."
 }

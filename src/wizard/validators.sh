@@ -121,6 +121,14 @@ validate_mirror_remote() { # value
   return 1
 }
 
+validate_mirror_seed() { # value
+  if [[ "$1" =~ ^-?[0-9]+$ ]]; then
+    return 0
+  fi
+  echo "Type the seed as a number, with a minus sign if it has one. The /seed command on the survival server shows it."
+  return 1
+}
+
 validate_curseforge_pack_id() { # value
   if [[ "$1" =~ ^[0-9]+$ ]] && [ "${#1}" -le 12 ] && [ $(( 10#$1 )) -gt 0 ]; then
     return 0
