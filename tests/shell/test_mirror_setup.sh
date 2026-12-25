@@ -461,6 +461,15 @@ test_prepare_can_skip_the_permissions() {
   assert_contains "$OUT" "would let every player use /gamemode" "but says what it would do"
 }
 
+test_prepare_skips_the_permissions_when_the_instance_says_so() {
+  prep_setup || { skip "prepare" "node is not available"; return 0; }
+  mirror_set "$T/tgt" MIRROR_PERMISSIONS false
+  prepare --seed 9
+  assert_rc 0 "$RC" "prepared"
+  assert_missing "$T/tgt/server/config/luckperms" "no LuckPerms files without a flag"
+  assert_missing "$T/tgt/server/mods/luckperms" "and no LuckPerms data"
+}
+
 test_prepare_needs_a_seed_and_refuses_a_bad_one() {
   prep_setup || { skip "prepare" "node is not available"; return 0; }
   prepare

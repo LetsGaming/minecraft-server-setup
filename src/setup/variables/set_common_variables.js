@@ -123,6 +123,7 @@ if (MIRROR.ENABLED === true) {
     KEEP_SNAPSHOTS: "MIRROR_KEEP_SNAPSHOTS",
     SYNC_MODS: "MIRROR_SYNC_MODS",
     EXPORT_MODS: "MIRROR_EXPORT_MODS",
+    PERMISSIONS: "MIRROR_PERMISSIONS",
   };
   lines.push(`MIRROR_ENABLED=${q(true)}`);
   for (const [key, name] of Object.entries(MIRROR_KEYS)) {

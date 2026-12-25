@@ -8,7 +8,7 @@
 # (a seed cannot be changed on an existing world).
 #
 # Usage: prepare.sh --scripts-dir DIR [--seed SEED] [--no-permissions] [--force] [--dry-run]
-#   --no-permissions  do not install LuckPerms (by default every player may use /gamemode)
+#   --no-permissions  do not install LuckPerms (also when variables.txt has MIRROR_PERMISSIONS="false")
 #   --force    go ahead although a world already exists (the seed stays as it is)
 #   --dry-run  say what would change, change nothing
 #
@@ -48,6 +48,8 @@ PROPS="$SERVER_PATH/server.properties"
 if [[ "$(var MIRROR_ROLE)" != target ]]; then
   die "this instance is not set up as a mirror target; run mirror.sh setup target first"
 fi
+
+[[ "$(var MIRROR_PERMISSIONS)" != false ]] || PERMISSIONS=false
 
 # prop_set <key> <value>: the line in server.properties, replaced or appended.
 prop_set() {

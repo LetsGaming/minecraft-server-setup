@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A hand-run `mirror.sh prepare` respects `MIRROR.PERMISSIONS: false`: setup writes the setting to `variables.txt` as `MIRROR_PERMISSIONS`. An existing install gets the line the next time setup writes that file.
 - An interrupted or rejected mirror sync no longer starts the server on a half-restored world and no longer moves folders under a server that did not stop. Each recovery uses its own folder; when a move fails the journal is kept, the server stays stopped and the message names the recover command. The export keeps the "saving is off" marker when a running server does not answer.
 - After a failed stop, a later mirror sync no longer starts a server that you stopped on purpose.
 - Rejected mirror snapshots no longer fill the disk: every sync keeps at most the two newest and none older than 7 days, also when the sync itself fails.

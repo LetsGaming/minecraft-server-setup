@@ -14,7 +14,7 @@ const BASE = {
   INSTANCE_NAME: "survival",
   TARGET_DIR_NAME: "mc",
   BACKUPS: {
-    COMPRESSION_LEVEL: 3, MAX_STORAGE_GB: 10, MAX_HOURLY_BACKUPS: 5, MAX_DAILY_BACKUPS: 5,
+    BACKUPS_PATH: "none", COMPRESSION_LEVEL: 3, MAX_STORAGE_GB: 10, MAX_HOURLY_BACKUPS: 5, MAX_DAILY_BACKUPS: 5,
     MAX_WEEKLY_BACKUPS: 5, MAX_MONTHLY_BACKUPS: 5,
   },
   JAVA: {
@@ -78,4 +78,10 @@ test("keys that were not set are not invented", () => {
   const txt = variablesTxt({ ...BASE, MIRROR: { ENABLED: true, ROLE: "source" } });
   assert.match(txt, /MIRROR_ROLE="source"/);
   assert.doesNotMatch(txt, /MIRROR_REMOTE|MIRROR_DIMS|MIRROR_PARITY/);
+});
+
+test("MIRROR.PERMISSIONS reaches variables.txt so a hand-run prepare sees it", () => {
+  const mirror = { ENABLED: true, ROLE: "target", REMOTE: "mcsync@x" };
+  assert.match(variablesTxt({ ...BASE, MIRROR: { ...mirror, PERMISSIONS: false } }), /^MIRROR_PERMISSIONS="false"$/m);
+  assert.doesNotMatch(variablesTxt({ ...BASE, MIRROR: mirror }), /MIRROR_PERMISSIONS/);
 });
