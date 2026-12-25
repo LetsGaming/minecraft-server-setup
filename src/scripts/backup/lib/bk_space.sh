@@ -53,7 +53,7 @@ bk_space_needed() {
 # 0 when the run fits; otherwise asks cleanup to make room, re-checks, and
 # returns 73 with BK_FAIL_REASON set when it still does not fit.
 bk_space_preflight() {
-  local mode="$1" cleanup="$2" need avail margin usable short
+  local mode="$1" cleanup="$2" need avail margin usable short pct target
   need="$(bk_space_needed "$mode")"
   avail="$(bk_space_available "$BACKUPS_PATH")" || { bk_log WARN "Cannot measure free space; skipping the preflight"; return 0; }
   margin=$(( avail * ${BACKUP_SPACE_MARGIN_PCT:-5} / 100 ))
@@ -65,7 +65,11 @@ bk_space_preflight() {
   short=$(( need - usable ))
   bk_log WARN "Space preflight: need about $(bk_human_bytes "$need") but only $(bk_human_bytes "$usable") usable; asking cleanup to free $(bk_human_bytes "$short")"
   if [[ -f "$cleanup" ]]; then
-    bash "$cleanup" --make-room "$short" || true
+    # --make-room takes the free space to reach, not the amount to free.
+    pct="${BACKUP_SPACE_MARGIN_PCT:-5}"
+    [[ "$pct" =~ ^[0-9]+$ ]] && (( pct < 100 )) || pct=5
+    target=$(( (need * 100 + 99 - pct) / (100 - pct) ))
+    bash "$cleanup" --make-room "$target" || true
   fi
   avail="$(bk_space_available "$BACKUPS_PATH")" || return 0
   margin=$(( avail * ${BACKUP_SPACE_MARGIN_PCT:-5} / 100 ))

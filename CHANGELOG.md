@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A backup that is short on disk space now gets room made for it. The space check passed the missing amount to `cleanup_backups.sh --make-room`, which takes the free space to reach, so nothing was evicted whenever the missing amount was smaller than what was already free, and the backup stopped with exit `73`.
+
 ## [5.0.0] - 2026-12-04
 
 Items marked **BREAKING** change behaviour that scripts, cron jobs or the API wrapper may rely on.

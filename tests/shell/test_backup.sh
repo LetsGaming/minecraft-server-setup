@@ -677,6 +677,32 @@ SH
   assert_missing "$T/backups/hourly/minecraft_backup_2026-01-01_00-00-00.tar.zst" "the old archive went"
 }
 
+test_a_disk_short_by_less_than_what_is_free_still_makes_room() {
+  setup
+  export BACKUP_STAGING_MODE=fresh
+  mkdir -p "$T/backups/hourly"
+  head -c 100 /dev/zero > "$T/backups/hourly/minecraft_backup_2026-01-01_00-00-00.tar.zst"
+  head -c 200000 /dev/zero > "$T/server/world/big.dat"
+  # The run needs about 300 kB (the server plus half of it). 250 kB free is
+  # short by about 70 kB, which is less than what is free.
+  cat > "$T/bin/df" <<SH
+#!/bin/bash
+echo "df \$*" >> "\$SHIM_LOG"
+if [[ -e "$T/state/evicted" ]]; then printf 'Avail\\n%s\\n' 1073741824; else printf 'Avail\\n%s\\n' 250000; fi
+SH
+  chmod +x "$T/bin/df"
+  cat > "$T/bin/rm" <<SH
+#!/bin/bash
+touch "$T/state/evicted"
+exec "$(PATH="${PATH#"$T/bin:"}" command -v rm)" "\$@"
+SH
+  chmod +x "$T/bin/rm"
+  run_script "$BACKUP"
+  assert_rc 0 "$RC" "the backup succeeds after eviction"
+  assert_contains "$OUT" "to make room" "cleanup evicted"
+  assert_missing "$T/backups/hourly/minecraft_backup_2026-01-01_00-00-00.tar.zst" "the old archive went"
+}
+
 test_a_disk_that_stays_short_fails_with_73_and_a_webhook() {
   setup
   echo 'WEBHOOK_URL="https://hooks.example/x"' >> "$T/scripts/common/variables.txt"
