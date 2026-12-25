@@ -308,6 +308,12 @@ _log_size() {
   fi
 }
 
+# _log_id: which file latest.log is right now. The server starts a new one at
+# every start, so a changed id means the old read position no longer applies.
+_log_id() {
+  stat -c '%d:%i' -- "$LOG_FILE" 2>/dev/null || echo none
+}
+
 # _log_has_since <byte-offset> <extended-regex>
 # True when the log has a line matching the pattern written after the offset.
 # A log that is now shorter than the offset was rotated, so it is read whole.
@@ -431,9 +437,14 @@ wait_for_server_ready() {
       sleep 5
     fi
 
-    local offset ready=false waited
+    local offset ready=false waited log_id
     offset=$(_log_size)
+    log_id=$(_log_id)
     for ((waited = 0; waited < timeout; waited++)); do
+      if [[ "$(_log_id)" != "$log_id" ]]; then
+        offset=0
+        log_id=$(_log_id)
+      fi
       if _log_has_since "$offset" 'Done \([0-9.]+s\)'; then
         echo "Server is ready."
         ready=true

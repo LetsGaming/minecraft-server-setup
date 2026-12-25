@@ -416,6 +416,27 @@ SH
   assert_logged "systemctl restart testinst.service" "the unit is restarted"
 }
 
+test_the_ready_wait_reads_a_new_log_from_its_start() {
+  setup
+  head -c 2000 /dev/zero | tr '\0' 'x' > "$LOG"
+  # The server starts a new latest.log while the wait runs. Its "Done" line sits
+  # before the size the old log had.
+  cat > "$T/bin/sleep" <<SH
+#!/bin/bash
+if [[ ! -e "$T/state/rotated" ]]; then
+  touch "$T/state/rotated"
+  mv "$LOG" "$LOG.old"
+  { echo '[00:00:09] [Server thread/INFO]: Done (3.210s)! For help, type "help"'; head -c 3000 /dev/zero | tr '\\0' 'y'; } > "$LOG"
+fi
+exit 0
+SH
+  chmod +x "$T/bin/sleep"
+  local out rc
+  out="$(in_scripts wait_for_server_ready 5 2>&1)"; rc=$?
+  assert_rc 0 "$rc" "the server is seen as ready"
+  assert_contains "$out" "Server is ready" "says so"
+}
+
 test_the_lock_dir_is_the_same_whatever_the_runtime_dir() {
   setup
   unset INSTANCE_LOCK_DIR
