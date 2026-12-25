@@ -44,9 +44,15 @@ _rcon_send() {
 # Anchored to `<pid>.<name><whitespace>`: a bare substring match would treat a
 # running "mc2" session as "mc".
 session_running() {
-  local name_re
+  local name_re sessions
   name_re=$(printf '%s' "$INSTANCE_NAME" | sed 's/[][\.*^$(){}+?|]/\\&/g')
-  screen -list 2>/dev/null | grep -Eq "^[[:space:]]*[0-9]+\.${name_re}[[:space:]]"
+  # As root the session belongs to the server user, like in _screen_send.
+  if [ "$(id -u)" -eq 0 ]; then
+    sessions="$(sudo -n -u "$USER" screen -list 2>/dev/null || true)"
+  else
+    sessions="$(screen -list 2>/dev/null || true)"
+  fi
+  grep -Eq "^[[:space:]]*[0-9]+\.${name_re}[[:space:]]" <<< "$sessions"
 }
 
 # _screen_escape <text>: one console line, safe for `screen -X stuff`.
@@ -191,6 +197,12 @@ send_command_strict() {
 send_message() {
   local message="$1"
   send_command "/say $message"
+}
+
+# announce <message>: a chat message that is allowed to fail. A server whose
+# console cannot be reached must still be stopped or restarted.
+announce() {
+  send_message "$1" || echo "[WARN] Could not send the chat message to the players; continuing." >&2
 }
 
 disable_auto_save() {
@@ -381,7 +393,7 @@ countdown() {
 
   for ((i=start; i>=end; i--)); do
     local current_announcement="$base_message in §4$i§r seconds!"
-    send_message "$current_announcement"
+    announce "$current_announcement"
     if [ "$i" -gt "$end" ]; then
       sleep 1
     fi

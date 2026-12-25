@@ -74,17 +74,17 @@ fi
 # ── Warning phase ──
 if (( WARN_TIME > 10 )); then
   local_pre_warn=$(( WARN_TIME - 5 ))
-  send_message "The server will §6restart§r in $WARN_TIME seconds. Please finish what you're doing."
+  announce "The server will §6restart§r in $WARN_TIME seconds. Please finish what you're doing."
   sleep "$local_pre_warn"
   countdown "Restart"
 else
-  send_message "The server will §6restart§r in $WARN_TIME seconds."
+  announce "The server will §6restart§r in $WARN_TIME seconds."
   sleep "$WARN_TIME"
 fi
 
 # ── Save and restart ──
 save_and_wait 2>/dev/null || true
-send_message "Server §6is restarting§r now!"
+announce "Server §6is restarting§r now!"
 systemctl_cmd restart
 
 echo "[INFO] Server restarted."

@@ -380,6 +380,40 @@ test_smart_restart_restarts_at_once_when_zero_players_are_confirmed() {
   assert_contains "$OUT" "No players online. Restarting immediately" "a confirmed zero skips the warning"
 }
 
+test_shutdown_stops_the_server_when_the_console_cannot_be_reached() {
+  setup
+  run_script shutdown.sh
+  assert_rc 0 "$RC" "the stop goes ahead"
+  assert_contains "$OUT" "Could not send the chat message" "says the warning did not reach the players"
+  assert_logged "systemctl stop testinst.service" "the unit is stopped"
+}
+
+test_restart_restarts_the_server_when_the_console_cannot_be_reached() {
+  setup
+  run_script restart.sh
+  assert_rc 0 "$RC" "the restart goes ahead"
+  assert_logged "systemctl restart testinst.service" "the unit is restarted"
+}
+
+test_smart_restart_force_restarts_when_the_console_stops_answering() {
+  setup
+  server_running
+  cat > "$T/bin/screen" <<SH
+#!/bin/bash
+echo "screen \$*" >> "\$SHIM_LOG"
+if [[ "\$1" == "-list" ]]; then
+  if [[ -e "$T/state/listed_once" ]]; then echo "No Sockets found."; exit 1; fi
+  touch "$T/state/listed_once"
+  printf 'There is a screen on:\\n\\t1234.testinst\\t(Detached)\\n'
+fi
+exit 0
+SH
+  chmod +x "$T/bin/screen"
+  run_script smart_restart.sh --warn=5 --force
+  assert_rc 0 "$RC" "the restart goes ahead"
+  assert_logged "systemctl restart testinst.service" "the unit is restarted"
+}
+
 test_the_lock_dir_is_the_same_whatever_the_runtime_dir() {
   setup
   unset INSTANCE_LOCK_DIR

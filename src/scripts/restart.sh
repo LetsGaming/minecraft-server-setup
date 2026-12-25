@@ -16,7 +16,7 @@ acquire_operation_lock restart || exit 75
 echo "Starting server restart script..."
 
 # Notify all users the server will restart in 30 seconds
-send_message "The server will §6restart§r in 30 seconds. Please finish what you're doing."
+announce "The server will §6restart§r in 30 seconds. Please finish what you're doing."
 
 # Wait for 25 seconds
 sleep 25
@@ -30,7 +30,7 @@ countdown "Restart"
 save_and_wait || echo "[WARN] The save was not confirmed; continuing, the server saves again as it stops."
 
 # Send restart message
-send_message "Server §6is restarting§r now!"
+announce "Server §6is restarting§r now!"
 
 # Restart the server
 systemctl_cmd restart

@@ -17,7 +17,7 @@ acquire_operation_lock stop || exit 75
 echo "Starting server shutdown script..."
 
 # Notify all users the server will shut down in 30 seconds
-send_message "The server will §6shutdown§r in 30 seconds. Please finish what you're doing."
+announce "The server will §6shutdown§r in 30 seconds. Please finish what you're doing."
 
 # Wait for 25 seconds
 sleep 25
@@ -31,7 +31,7 @@ countdown "Shutdown"
 save_and_wait || echo "[WARN] The save was not confirmed; continuing, the server saves again as it stops."
 
 # Send shutdown message
-send_message "Server §6is shutting down§r now!"
+announce "Server §6is shutting down§r now!"
 
 # Stop the server
 systemctl_cmd stop
