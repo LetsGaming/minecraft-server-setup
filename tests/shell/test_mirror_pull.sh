@@ -370,6 +370,20 @@ test_the_mods_sync_runs_the_sources_mods_and_keeps_the_targets_own() {
   assert_exists "$T/tgt/mirror/sync/rollback/_mods/c2me-fabric-1.0.jar" "the old mods folder is kept for a rollback"
 }
 
+test_mod_data_written_until_the_server_stops_is_in_the_swapped_mods_folder() {
+  extras_setup || return 0
+  mkdir -p "$T/tgt/server/mods/luckperms"
+  echo before-stop > "$T/tgt/server/mods/luckperms/groups.json"
+  mirror_set "$T/tgt" MIRROR_SYNC_MODS true
+  server_running
+  # The server writes its permission data once more while it shuts down.
+  echo "echo written-at-stop > '$T/tgt/server/mods/luckperms/groups.json'" >> "$T/tgt/stop.sh"
+  run_job tgt "$PULL_SH"
+  assert_rc 0 "$RC" "pulled"
+  assert_contains "$(cat "$T/tgt/calls")" "stop" "the server was stopped for the swap"
+  assert_eq "written-at-stop" "$(cat "$T/tgt/server/mods/luckperms/groups.json")" "the data folder holds what the server wrote last"
+}
+
 test_a_source_build_of_a_kept_mod_replaces_the_targets_instead_of_doubling_it() {
   extras_setup || return 0
   touch "$T/src/server/mods/fabricplots-1.0.3.jar"

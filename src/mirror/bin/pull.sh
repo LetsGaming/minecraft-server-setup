@@ -207,9 +207,9 @@ restore_aux() { # <failed dir>
   fi
 }
 
-# Builds the mods folder to swap in: the source's jars (minus MIRROR_MODS_EXCLUDE)
-# plus this server's own jars that match MIRROR_KEEP_MODS, unless the source has
-# its own build of that mod. mods/disabled stays as it is.
+# Builds the jars of the mods folder to swap in: the source's jars (minus
+# MIRROR_MODS_EXCLUDE) plus this server's own jars that match MIRROR_KEEP_MODS,
+# unless the source has its own build of that mod.
 stage_mods() {
   local jar alt dest="$INCOMING/_mods"
   mkdir -p "$dest"
@@ -230,11 +230,17 @@ stage_mods() {
       if grep -qiE -- "$alt" <<< "$(basename "$jar")"; then cp -a --reflink=auto -- "$jar" "$dest/"; fi
     done
   done
-  # Everything in the folder that is not a jar stays: mods/disabled, and the data
-  # folders some mods keep there (LuckPerms' groups and users live in mods/luckperms).
-  for jar in "$SERVER_DIR/mods"/* "$SERVER_DIR/mods"/.[!.]*; do
-    [[ -e "$jar" && ! "$jar" == *.jar ]] || continue
-    cp -a --reflink=auto -- "$jar" "$dest/"
+}
+
+# Everything in the live mods folder that is not a jar stays: mods/disabled, and
+# the data folders some mods keep there (LuckPerms' groups and users live in
+# mods/luckperms). The server writes to them while it runs, so this copy is
+# taken only after it has stopped.
+stage_mod_data() {
+  local entry dest="$INCOMING/_mods"
+  for entry in "$SERVER_DIR/mods"/* "$SERVER_DIR/mods"/.[!.]*; do
+    [[ -e "$entry" && ! "$entry" == *.jar ]] || continue
+    cp -a --reflink=auto -- "$entry" "$dest/"
   done
 }
 
@@ -534,6 +540,7 @@ main() {
   ((PULL_MODS == 0)) || stage_mods
 
   stop_server
+  ((PULL_MODS == 0)) || stage_mod_data
   mirror_log INFO "swapping mirrored dimensions: $MIRROR_DIMS${PULL_EXTRAS:+ and the folders $PULL_EXTRAS}$( ((PULL_MODS)) && echo ' and the mods')"
   swap_in
   if ((WAS_RUNNING == 0)); then

@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A mirror pull with mod sync copies the data folders inside `mods/` (for example LuckPerms groups and users) after the creative server has stopped, not before. Changes made during the warning countdown were lost, and a file copied in the middle of a write could be damaged.
 - `migrate.sh` finishes an instance folder move that an earlier run was killed in the middle of. Before, the folder was in `instances/` while `variables.txt`, the systemd unit and the API wrapper config still named the old path, a rerun saw nothing to do, and verification passed. Verification now also checks that `SERVER_PATH` is a folder.
 - `main.sh --modpack` no longer fails at "Downloading additional mods" when `src/setup/download/json/modrinth_variables.json` lists no mods, which is how the file ships.
 - `shutdown.sh`, `restart.sh` and `smart_restart.sh` (and `manage.sh stop` and `restart`) no longer stop before they reach the server when the chat warning cannot be sent, for example when RCON fails and no screen session is visible. The warning is skipped with a notice and the stop or restart goes ahead. Run as root, the screen session is now looked up as the server user.
