@@ -730,8 +730,9 @@ function applyPlan({
     err.code = "plan_invalid";
     throw err;
   }
-  // Regions the plan touches are always re-read; the cache only stands in for the rest,
-  // which can matter only as neighbours for the buffer.
+  // Regions the plan touches are re-read unless the caller passes `reread`, the ones
+  // whose cache entry it has not just written. For the rest the cache may stand in;
+  // they can matter only as neighbours for the buffer.
   const reread = touchedKeys(plan);
   const fresh = scanWorld({ serverPath, params: plan.params, cacheDir, fresh: rereadOverride ?? reread });
   const freshDims = new Map(fresh.plan.dimensions.map((d) => [d.id, d]));

@@ -210,6 +210,51 @@ test("--apply on worker threads deletes the same chunks", withSetup((s) => {
   assert.equal(s.run(["--scan", "--workers=2", `--params=${JSON.stringify(LEAN)}`]).last.totals.delete, 0);
 }));
 
+/** NODE_OPTIONS that load `source` into the next run of the script and into its workers. */
+function preload(s, source) {
+  const file = path.join(s.root, "preload.cjs");
+  fs.writeFileSync(file, source);
+  return { NODE_OPTIONS: `--require "${file.split(path.sep).join("/")}"` };
+}
+
+test("--apply decides from one read of each region it touches", withSetup((s) => {
+  const { last: scan } = s.run(["--scan", `--params=${JSON.stringify(LEAN)}`]);
+  const log = path.join(s.root, "reads.log");
+  const env = preload(s, `
+    const fs = require("fs");
+    const read = fs.readFileSync;
+    fs.readFileSync = function (file, ...rest) {
+      const scanning = new Error().stack.includes("readRegionRecord");
+      if (scanning && String(file).endsWith(require("path").join("region", "r.0.0.mca"))) fs.appendFileSync(${JSON.stringify(log)}, "read\\n");
+      return read.call(this, file, ...rest);
+    };
+  `);
+  const r = s.run(["--apply", `--plan=${scan.id}`, `--backup=${s.backup}`], env);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.last.deletedChunks, 3);
+  assert.equal(fs.readFileSync(log, "utf8").trim().split("\n").length, 1);
+}));
+
+test("--apply reads a region itself when the warm-up could not renew its cache entry", withSetup((s) => {
+  const { last: scan } = s.run(["--scan", `--params=${JSON.stringify(LEAN)}`]);
+  // The entry still matches the file, but claims that every chunk is in use.
+  const entry = path.join(s.scripts, "common", "prune", "cache", "overworld", "r.0.0.meta");
+  const buf = fs.readFileSync(entry);
+  for (let slot = 0; slot < 4; slot++) buf.writeDoubleBE(1e9, 29 + 1024 + 1024 * 4 + slot * 8);
+  fs.writeFileSync(entry, buf);
+  const env = preload(s, `
+    const fs = require("fs");
+    const rename = fs.renameSync;
+    fs.renameSync = function (from, to) {
+      if (String(to).endsWith(".meta")) throw new Error("no space left on device");
+      return rename.call(this, from, to);
+    };
+  `);
+  const r = s.run(["--apply", `--plan=${scan.id}`, `--backup=${s.backup}`], env);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.last.deletedChunks, 3);
+}));
+
 test("--dimensions lists what a world has without reading chunks", withSetup((s) => {
   const r = s.run(["--dimensions"]);
   assert.equal(r.code, 0, r.stderr);

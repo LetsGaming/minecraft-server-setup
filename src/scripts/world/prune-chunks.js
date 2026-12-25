@@ -33,6 +33,7 @@ const { parseArgs } = require("../update/lib/args");
 const { loadVariables } = require("../update/lib/variables");
 const { inspectChunk, listDimensions, scanWorld, listScanJobs, newProfile, applyPlan, normalizeParams, touchedKeys } = require("./lib/plan");
 const { warmCache, defaultWorkers } = require("./lib/pool");
+const cache = require("./lib/cache");
 const { tileFor } = require("./lib/tiles");
 
 const SCRIPTS_DIR = path.resolve(__dirname, "..");
@@ -281,6 +282,36 @@ function workersOf(args) {
   return Number.isInteger(n) && n >= 0 && n <= 16 ? n : defaultWorkers();
 }
 
+/**
+ * Read the regions the plan touches into the cache, in parallel. Returns the keys
+ * of those the decision still has to read itself. Their old entries are dropped
+ * first, so an entry that loads afterwards was written by this warm-up.
+ */
+async function warmTouched(serverPath, plan, workers) {
+  const touched = touchedKeys(plan);
+  const keyOf = (j) => `${j.dimId}:${j.rx},${j.rz}`;
+  const all = listScanJobs({ serverPath, params: plan.params });
+  const jobs = all.filter((j) => touched.has(keyOf(j)));
+  const signals = plan.params.buildProtection !== "off";
+  let dropped = true;
+  try {
+    for (const dimId of new Set(jobs.map((j) => j.dimId))) {
+      const kept = all.filter((j) => j.dimId === dimId && !touched.has(keyOf(j)));
+      cache.prune(CACHE_DIR, dimId, new Set(kept.map((j) => `${j.rx},${j.rz}`)));
+    }
+  } catch {
+    dropped = false;
+  }
+  await warmCache({ jobs, cacheDir: CACHE_DIR, workers, force: true, signals });
+  const reread = new Set(touched);
+  if (dropped) {
+    for (const j of jobs) {
+      if (cache.load(CACHE_DIR, j.dimId, j.rx, j.rz, cache.fingerprint(j.file), signals)) reread.delete(keyOf(j));
+    }
+  }
+  return reread;
+}
+
 async function main() {
   const args = parseArgs({
     flags: { params: null, "params-file": null, plan: null, settings: null, workers: null, "time-budget": null, dimension: null, cx: null, cz: null, rx: null, rz: null, backup: null },
@@ -420,14 +451,12 @@ async function main() {
     const { earlier: _older, ...earlier } = previous ?? {};
     writeJournal({ state: "applying", plan: id, startedAt, pid: process.pid, ...(previous ? { earlier } : {}) });
     try {
-      // Regions the plan touches are read fresh (in parallel); the rest may come from the cache.
-      const touched = touchedKeys(plan);
-      const jobs = listScanJobs({ serverPath, params: plan.params }).filter((j) => touched.has(`${j.dimId}:${j.rx},${j.rz}`));
-      await warmCache({ jobs, cacheDir: CACHE_DIR, workers: workersOf(args), force: true, signals: plan.params.buildProtection !== "off" });
+      const reread = await warmTouched(serverPath, plan, workersOf(args));
       const res = applyPlan({
         serverPath,
         plan,
         cacheDir: CACHE_DIR,
+        reread,
         allowUnknownSpawn: args.bool("allow-unknown-spawn"),
         timeBudgetMs: Number.isFinite(budget) && budget > 0 ? budget * 1000 : 0,
         onProgress: progressApply(),
