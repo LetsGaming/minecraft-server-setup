@@ -42,7 +42,7 @@ const downloadedVersionsPath = path.resolve(
 // (S-024): re-runs this script under the instance's operation lock.
 require("./lib/args").exitOnHelp("Usage: node add-mod.js <slug-or-project-id> [--slug=...] [--mcVersion=...] [--modLoader=...]");
 require("./lib/opLock").guardModOperation();
-const { readManifest, writeManifest } = require("./lib/manifest");
+const { readManifest, writeManifest, normalizeEntry } = require("./lib/manifest");
 const { parseArgs } = require("./lib/args");
 const { loadVariables } = require("./lib/variables");
 const { createJsonMode } = require("./lib/json-mode");
@@ -205,20 +205,18 @@ async function installMod(
 
   // Check by canonical slug (normal case) AND by raw project ID (handles legacy
   // entries that were registered under their project ID instead of their slug).
-  const existing =
-    downloadedVersions.mods[canonicalSlug] ??
-    downloadedVersions.mods[projectId];
-  if (existing) {
-    // Already fully registered — nothing to do.
-    if (existing.filename !== null) {
+  const existingKey = [canonicalSlug, projectId].find((key) => downloadedVersions.mods[key] !== undefined);
+  const existing = existingKey ? normalizeEntry(downloadedVersions.mods[existingKey]) : null;
+  if (existing?.versionId) {
+    if (existing.filename) {
       console.log(
         `${indent}Skipping "${canonicalSlug}" — already registered (${existing.versionId}).`,
       );
       return { alreadyRegistered: true, versionId: existing.versionId };
     }
 
-    // Registered but filename is missing — fetch the known version, download
-    // the file if needed, and patch the entry in place.
+    // Registered without a file name: fetch the known version, download the
+    // file if needed, and record the name.
     console.log(
       `${indent}Updating filename for "${canonicalSlug}" (${existing.versionId})...`,
     );
@@ -245,7 +243,7 @@ async function installMod(
       console.log(`${indent}Downloaded: ${filename}`);
     }
 
-    existing.filename = filename;
+    downloadedVersions.mods[existingKey] = { versionId: existing.versionId, filename };
     writeVersionsFile(downloadedVersions);
     console.log(`${indent}Updated filename for "${canonicalSlug}" in downloaded_versions.json.`);
     return { filenameUpdated: true, dependencies: knownVersion.dependencies ?? [] };

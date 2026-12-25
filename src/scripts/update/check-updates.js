@@ -8,11 +8,12 @@ axios.defaults.timeout = axios.defaults.timeout || 30_000;
 const { parseArgs, exitOnHelp } = require("./lib/args");
 exitOnHelp("Usage: node check-updates.js [mcVersion] [--mcVersion=<ver>] [--only=<slug>] [--json]");
 const { pickVersion, newestFirst } = require("./lib/versions");
+const { readManifest, normalizeEntry } = require("./lib/manifest");
 
 // Usage:
 //   node check-updates.js [mcVersion] [--mcVersion=<ver>] [--only=<slug>] [--json]
 //
-//   mcVersion  MC version to check against — positional or --mcVersion=.
+//   mcVersion  MC version to check against: positional or --mcVersion=.
 //              Falls back to gameVersion in downloaded_versions.json.
 //   --only     Check just this installed mod slug. A slug that is not installed
 //              is reported as invalid_entry.
@@ -32,14 +33,13 @@ const downloadedVersionsPath = path.resolve(
   "common",
   "downloaded_versions.json",
 );
-if (!fs.existsSync(downloadedVersionsPath)) {
-  console.error("downloaded_versions.json not found.");
+let downloadedVersions;
+try {
+  downloadedVersions = readManifest(downloadedVersionsPath);
+} catch (err) {
+  console.error(err.message);
   process.exit(1);
 }
-
-const downloadedVersions = JSON.parse(
-  fs.readFileSync(downloadedVersionsPath, "utf8"),
-);
 
 // Extract game and mod loader versions
 const mcVersion = args.get("mcVersion") || downloadedVersions.gameVersion;
@@ -53,19 +53,7 @@ if (!mcVersion || !modLoader) {
   process.exit(1);
 }
 
-function extractVersionId(entry) {
-  if (!entry) return null;
-
-  if (typeof entry === "string") {
-    return entry;
-  }
-
-  if (typeof entry === "object" && typeof entry.versionId === "string") {
-    return entry.versionId;
-  }
-
-  return null;
-}
+const extractVersionId = (entry) => normalizeEntry(entry).versionId;
 
 async function checkModUpdate(slug, currentVersionId) {
   try {

@@ -1,18 +1,15 @@
 // scripts/update/lib/toggle-mod-common.js
 //
-// Shared logic for toggle-mod.js: enabled/disabled state
-// lives entirely in where the jar sits on disk (mods/ vs mods/disabled/),
-// not in downloaded_versions.json — a location can't drift from itself the
-// way a flag mirroring it could. The manifest is only consulted to resolve a
-// slug to its recorded filename (same lookup remove-mod.js already does);
-// legacy entries with no recorded filename fall back to a slug scan of both
-// directories, mirroring remove-mod.js's detectInstalledJars.
+// Shared logic for toggle-mod.js. Whether a mod is enabled is decided only by
+// where its jar sits on disk (mods/ or mods/disabled/), not by a flag in
+// downloaded_versions.json, because a location cannot drift from itself the
+// way a flag mirroring it could. The manifest only resolves a slug to its jar
+// (lib/manifest.js findJars).
 
 const fs = require("fs");
 const path = require("path");
 const { loadVariables } = require("./variables");
-const { detectInstalledJars } = require("./jars");
-const { assertPlainFilename } = require("./download");
+const manifest = require("./manifest");
 
 const variablesPath = path.resolve(__dirname, "..", "..", "common", "variables.txt");
 const downloadedVersionsPath = path.resolve(
@@ -38,21 +35,11 @@ function resolveDirs() {
 }
 
 function readManifest() {
-  if (!fs.existsSync(downloadedVersionsPath)) {
-    throw Object.assign(new Error("downloaded_versions.json not found."), {
-      code: "manifest",
-    });
-  }
   let downloadedVersions;
   try {
-    downloadedVersions = JSON.parse(
-      fs.readFileSync(downloadedVersionsPath, "utf8"),
-    );
-  } catch {
-    throw Object.assign(
-      new Error("Could not parse downloaded_versions.json."),
-      { code: "manifest" },
-    );
+    downloadedVersions = manifest.readManifest(downloadedVersionsPath);
+  } catch (err) {
+    throw Object.assign(err, { code: "manifest" });
   }
   downloadedVersions.mods ??= {};
   return downloadedVersions;
@@ -63,48 +50,29 @@ function readManifest() {
  * with `code: "not-installed"` when the slug isn't in the manifest at all.
  */
 function resolveEntry(downloadedVersions, slug) {
-  const key =
-    downloadedVersions.mods[slug] !== undefined
-      ? slug
-      : Object.keys(downloadedVersions.mods).find((k) => k === slug);
-  const entry = key ? downloadedVersions.mods[key] : undefined;
-  if (entry === undefined) {
+  const entry = manifest.findEntry(downloadedVersions, slug);
+  if (!entry) {
     throw Object.assign(new Error(`Mod "${slug}" is not installed.`), {
       code: "not-installed",
     });
   }
-  const recordedFilename = typeof entry === "string" ? null : (entry.filename ?? null);
-  return { key, recordedFilename };
+  return { key: entry.key, recordedFilename: entry.filename };
 }
 
 /**
- * Find where a mod's jar currently sits: the recorded filename wins when
- * present (checked in both directories, in case it drifted); otherwise fall
- * back to a slug scan of both directories, same fallback remove-mod.js uses.
- * Returns null if the jar can't be found anywhere — a manifest entry with no
- * matching file on disk (already-broken state this script can't fix).
+ * Where a mod's jar currently sits, or null when the manifest lists the mod
+ * but no matching file is on disk (a broken state this script cannot fix).
  */
-function locateJar(modsDir, disabledDir, key, recordedFilename) {
-  const candidates = recordedFilename
-    ? [recordedFilename]
-    : [...detectInstalledJars(modsDir, key), ...detectInstalledJars(disabledDir, key)].map(
-        (jar) => jar.file,
-      );
-
-  for (const filename of candidates) {
-    // The manifest is data a script reads back; a name that is not one plain
-    // file name could reach outside the mods folders.
-    try {
-      assertPlainFilename(filename);
-    } catch (err) {
-      throw Object.assign(new Error(`downloaded_versions.json names an unsafe file: ${err.message}`), { code: "manifest" });
-    }
-    const enabledPath = path.join(modsDir, filename);
-    if (fs.existsSync(enabledPath)) return { filename, enabled: true, currentPath: enabledPath };
-    const disabledPath = path.join(disabledDir, filename);
-    if (fs.existsSync(disabledPath)) return { filename, enabled: false, currentPath: disabledPath };
+function locateJar(downloadedVersions, modsDir, disabledDir, key) {
+  let jars;
+  try {
+    jars = manifest.findJars(downloadedVersions, modsDir, disabledDir, key);
+  } catch (err) {
+    throw Object.assign(err, { code: "manifest" });
   }
-  return null;
+  if (jars.length === 0) return null;
+  const jar = jars[0];
+  return { filename: jar.file, enabled: jar.dir === modsDir, currentPath: jar.fullPath };
 }
 
 module.exports = {

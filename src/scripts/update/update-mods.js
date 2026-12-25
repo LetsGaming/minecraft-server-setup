@@ -6,13 +6,13 @@ const { loadVariables } = require("./lib/variables");
 const { detectInstalledJars } = require("./lib/jars");
 const { createJsonMode } = require("./lib/json-mode");
 const { safeFilenameFromUrl, downloadToTemp } = require("./lib/download");
-const { writeManifest } = require("./lib/manifest");
+const { readManifest, writeManifest, findJars } = require("./lib/manifest");
 const { isXaeroSlug, applyXaeroConfig } = require("./lib/xaero");
 
 // Usage:
 //   node update-mods.js [mcVersion] [--mcVersion=<ver>] [--migrate]
 //
-//   mcVersion  Target MC version — positional or --mcVersion=.
+//   mcVersion  Target MC version: positional or --mcVersion=.
 //              Falls back to gameVersion in downloaded_versions.json.
 //   --migrate  Migrate legacy string entries in downloaded_versions.json to
 //              { versionId, filename } format. No download is performed.
@@ -163,9 +163,7 @@ async function runUpdates({ mcVersion = null, only = null } = {}) {
   const disabledDir = path.join(modsDir, "disabled");
   fs.mkdirSync(modsDir, { recursive: true });
 
-  const downloadedVersions = JSON.parse(
-    fs.readFileSync(downloadedVersionsPath, "utf8"),
-  );
+  const downloadedVersions = readManifest(downloadedVersionsPath);
   downloadedVersions.mods ??= {};
 
   const version = mcVersion || downloadedVersions.gameVersion || "latest";
@@ -217,13 +215,16 @@ async function runUpdates({ mcVersion = null, only = null } = {}) {
 
       // An update must not silently flip a disabled mod back on: the new jar
       // goes into whichever directory the old one is currently sitting in
-      // (mods/ or mods/disabled/), and only that directory is searched for
-      // the old jar to remove. See toggle-mod.js for why state lives here.
-      const previous = downloadedVersions.mods[mod.slug];
-      const currentDir =
-        previous?.filename && fs.existsSync(path.join(disabledDir, previous.filename))
-          ? disabledDir
-          : modsDir;
+      // (mods/ or mods/disabled/), and only that directory's old jar is
+      // removed. See toggle-mod.js for why state lives here.
+      const installed = findJars(downloadedVersions, modsDir, disabledDir, mod.slug);
+      const recorded = Boolean(downloadedVersions.mods[mod.slug]?.filename);
+      if (!recorded && installed.length > 1) {
+        throw new Error(
+          `Several jars match "${mod.slug}" (${installed.map((jar) => jar.file).join(", ")}) and the manifest does not say which one it is. Run update-mods.js --migrate, or remove the wrong jar by hand.`,
+        );
+      }
+      const currentDir = installed.some((jar) => jar.dir === disabledDir) ? disabledDir : modsDir;
 
       const targetPath = path.join(currentDir, filename);
       const tempPath = `${targetPath}.tmp`;
@@ -243,11 +244,8 @@ async function runUpdates({ mcVersion = null, only = null } = {}) {
       };
       writeManifest(downloadedVersionsPath, downloadedVersions);
 
-      const oldJars = previous?.filename
-        ? [path.join(currentDir, previous.filename)]
-        : detectInstalledJars(currentDir, mod.slug, filename).map((jar) => jar.fullPath);
-      for (const oldJar of oldJars) {
-        if (path.resolve(oldJar) !== path.resolve(targetPath)) safeUnlink(oldJar);
+      for (const jar of installed) {
+        if (jar.dir === currentDir && path.resolve(jar.fullPath) !== path.resolve(targetPath)) safeUnlink(jar.fullPath);
       }
       console.log(`Downloaded and installed: ${filename}\n`);
       updated.push({ slug: mod.slug, toVersionId: mod.latestVersionId, filename });
@@ -304,9 +302,7 @@ async function main() {
         throw new Error(`Invalid SERVER_PATH: ${serverPath}`);
       }
       const modsDir = path.join(serverPath, "mods");
-      const downloadedVersions = JSON.parse(
-        fs.readFileSync(downloadedVersionsPath, "utf8"),
-      );
+      const downloadedVersions = readManifest(downloadedVersionsPath);
       downloadedVersions.mods ??= {};
       migrateDownloadedVersions(downloadedVersions, modsDir);
       if (JSON_MODE) emitJson({ ok: true, migrated: true });

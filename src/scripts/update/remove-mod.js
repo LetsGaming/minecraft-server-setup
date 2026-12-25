@@ -25,10 +25,9 @@ const path = require("path");
 // (S-024): re-runs this script under the instance's operation lock.
 require("./lib/args").exitOnHelp("Usage: node remove-mod.js <slug-or-project-id> [--json]");
 require("./lib/opLock").guardModOperation();
-const { readManifest, writeManifest } = require("./lib/manifest");
+const { readManifest, writeManifest, findEntry, findJars } = require("./lib/manifest");
 const { parseArgs } = require("./lib/args");
 const { loadVariables } = require("./lib/variables");
-const { detectInstalledJars } = require("./lib/jars");
 const { createJsonMode } = require("./lib/json-mode");
 
 // ── Paths ─────────────────────────────────────────────────────────────────
@@ -83,20 +82,11 @@ function main() {
   }
   downloadedVersions.mods ??= {};
 
-  // Match by canonical slug, falling back to a legacy project-id key.
-  const key =
-    downloadedVersions.mods[slug] !== undefined
-      ? slug
-      : Object.keys(downloadedVersions.mods).find((k) => k === slug);
-  const entry = key ? downloadedVersions.mods[key] : undefined;
-  if (entry === undefined) {
+  const entry = findEntry(downloadedVersions, slug);
+  if (!entry) {
     fail("not-installed", `Mod "${slug}" is not installed.`);
   }
-
-  // A new entry records its filename; a legacy one may be a bare version-id
-  // string or a null filename — fall back to a slug scan of the mods dir.
-  const recordedFilename =
-    typeof entry === "string" ? null : (entry.filename ?? null);
+  const { key, filename: recordedFilename } = entry;
 
   // S-008: a recorded filename names exactly this mod's jar, so only that file
   // goes. The slug scan used to run as well, and its token match also took
@@ -111,7 +101,7 @@ function main() {
     toRemove.add(path.join(modsDir, recordedFilename));
     toRemove.add(path.join(disabledDir, recordedFilename));
   } else {
-    const found = [...detectInstalledJars(modsDir, key), ...detectInstalledJars(disabledDir, key)];
+    const found = findJars(downloadedVersions, modsDir, disabledDir, key);
     if (found.length > 1) {
       fail(
         "ambiguous",

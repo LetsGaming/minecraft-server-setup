@@ -61,6 +61,63 @@ test(
 );
 
 test(
+  "an entry without a recorded file name updates its own jar and leaves a mod with a longer name alone",
+  withInstance((inst) => {
+    fs.writeFileSync(path.join(inst.mods, "sodium-1.0.jar"), "OLD");
+    fs.writeFileSync(path.join(inst.mods, "sodium-extra-0.5.jar"), "EXTRA");
+    inst.writeManifest({
+      gameVersion: "1.21.4",
+      modLoader: "fabric",
+      mods: {
+        sodium: "ver1",
+        "sodium-extra": { versionId: "x1", filename: "sodium-extra-0.5.jar" },
+      },
+    });
+    inst.stub(updateTable());
+    const out = lastJson(inst.run("update-mods.js", ["--json"]).stdout);
+    assert.deepEqual(out.updated.map((m) => m.slug), ["sodium"]);
+    assert.equal(fs.readFileSync(path.join(inst.mods, "sodium-extra-0.5.jar"), "utf8"), "EXTRA");
+    assert.equal(fs.existsSync(path.join(inst.mods, "sodium-1.0.jar")), false);
+    assert.equal(fs.readFileSync(path.join(inst.mods, "sodium-2.0.jar"), "utf8"), "NEWJAR");
+  }),
+);
+
+test(
+  "an entry without a recorded file name is not updated when several untracked jars match it",
+  withInstance((inst) => {
+    fs.writeFileSync(path.join(inst.mods, "sodium-1.0.jar"), "OLD");
+    fs.writeFileSync(path.join(inst.mods, "sodium-extra-0.5.jar"), "EXTRA");
+    inst.writeManifest({ gameVersion: "1.21.4", modLoader: "fabric", mods: { sodium: "ver1" } });
+    inst.stub(updateTable());
+    const out = lastJson(inst.run("update-mods.js", ["--json"]).stdout);
+    assert.deepEqual(out.updated, []);
+    assert.equal(out.failed.length, 1);
+    assert.match(out.failed[0].error, /sodium-1\.0\.jar.*sodium-extra-0\.5\.jar/);
+    assert.ok(fs.existsSync(path.join(inst.mods, "sodium-1.0.jar")));
+    assert.ok(fs.existsSync(path.join(inst.mods, "sodium-extra-0.5.jar")));
+    assert.equal(fs.existsSync(path.join(inst.mods, "sodium-2.0.jar")), false);
+  }),
+);
+
+test(
+  "a recorded file name that points outside the mods folder is refused and nothing is deleted",
+  withInstance((inst) => {
+    const outside = path.join(path.dirname(inst.mods), "server.properties");
+    fs.writeFileSync(outside, "KEEP");
+    inst.writeManifest({
+      gameVersion: "1.21.4",
+      modLoader: "fabric",
+      mods: { sodium: { versionId: "ver1", filename: "../server.properties" } },
+    });
+    inst.stub(updateTable());
+    const out = lastJson(inst.run("update-mods.js", ["--json"]).stdout);
+    assert.deepEqual(out.updated, []);
+    assert.equal(out.failed.length, 1);
+    assert.equal(fs.readFileSync(outside, "utf8"), "KEEP");
+  }),
+);
+
+test(
   "keeps an updated disabled mod in mods/disabled",
   withInstance((inst) => {
     fs.mkdirSync(path.join(inst.mods, "disabled"));

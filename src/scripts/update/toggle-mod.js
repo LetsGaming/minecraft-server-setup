@@ -60,9 +60,9 @@ if (!slug) {
 function main() {
   const { modsDir, disabledDir } = resolveDirs();
   const downloadedVersions = readManifest();
-  const { key, recordedFilename } = resolveEntry(downloadedVersions, slug);
+  const { key } = resolveEntry(downloadedVersions, slug);
 
-  const jar = locateJar(modsDir, disabledDir, key, recordedFilename);
+  const jar = locateJar(downloadedVersions, modsDir, disabledDir, key);
   if (!jar) {
     fail(
       "jar-missing",

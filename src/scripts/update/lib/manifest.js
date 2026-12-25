@@ -10,6 +10,8 @@
 
 const crypto = require("crypto");
 const fs = require("fs");
+const path = require("path");
+const { detectInstalledJars } = require("./jars");
 
 class ManifestError extends Error {
   constructor(message) {
@@ -57,4 +59,65 @@ function writeManifest(file, data) {
   }
 }
 
-module.exports = { readManifest, writeManifest, ManifestError };
+/**
+ * One mod entry in a fixed shape. Older manifests hold a bare version id
+ * string, or an object whose filename is null.
+ *
+ * @returns {{ versionId: string|null, filename: string|null }}
+ */
+function normalizeEntry(entry) {
+  if (typeof entry === "string") return { versionId: entry, filename: null };
+  if (!entry || typeof entry !== "object") return { versionId: null, filename: null };
+  return {
+    versionId: typeof entry.versionId === "string" ? entry.versionId : null,
+    filename: typeof entry.filename === "string" && entry.filename ? entry.filename : null,
+  };
+}
+
+/** @returns {{ key: string, versionId: string|null, filename: string|null } | null} null when the mod is not listed */
+function findEntry(manifest, key) {
+  const mods = manifest.mods ?? {};
+  if (!Object.prototype.hasOwnProperty.call(mods, key)) return null;
+  return { key, ...normalizeEntry(mods[key]) };
+}
+
+/**
+ * The jar files on disk that belong to one manifest entry, in mods/ and
+ * mods/disabled/.
+ *
+ * A recorded file name names exactly one jar. Without one the folders are
+ * searched by slug, and that search also matches mods whose name starts with
+ * the slug ("sodium" matches sodium-extra), so jars that another entry records
+ * are left out. More than one result means the caller must not guess.
+ *
+ * @returns {{ file: string, dir: string, fullPath: string }[]}
+ * @throws {ManifestError} when the recorded name is not a plain file name
+ */
+function findJars(manifest, modsDir, disabledDir, key) {
+  const entry = findEntry(manifest, key);
+  if (!entry) return [];
+  const dirs = [modsDir, disabledDir];
+  if (entry.filename) {
+    try {
+      require("./download").assertPlainFilename(entry.filename);
+    } catch (err) {
+      throw new ManifestError(`downloaded_versions.json names an unsafe file for "${key}": ${err.message}`);
+    }
+    return dirs
+      .map((dir) => ({ file: entry.filename, dir, fullPath: path.join(dir, entry.filename) }))
+      .filter((jar) => fs.existsSync(jar.fullPath));
+  }
+  const recordedByOthers = new Set(
+    Object.entries(manifest.mods ?? {})
+      .filter(([other]) => other !== key)
+      .map(([, value]) => normalizeEntry(value).filename)
+      .filter(Boolean),
+  );
+  return dirs.flatMap((dir) =>
+    detectInstalledJars(dir, key)
+      .filter((jar) => !recordedByOthers.has(jar.file))
+      .map((jar) => ({ ...jar, dir })),
+  );
+}
+
+module.exports = { readManifest, writeManifest, ManifestError, normalizeEntry, findEntry, findJars };
