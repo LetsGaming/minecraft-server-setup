@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `main.sh --modpack` no longer fails at "Downloading additional mods" when `src/setup/download/json/modrinth_variables.json` lists no mods, which is how the file ships.
 - `shutdown.sh`, `restart.sh` and `smart_restart.sh` (and `manage.sh stop` and `restart`) no longer stop before they reach the server when the chat warning cannot be sent, for example when RCON fails and no screen session is visible. The warning is skipped with a notice and the stop or restart goes ahead. Run as root, the screen session is now looked up as the server user.
 - Updating a mod whose manifest entry has no recorded file name no longer deletes other mods whose name starts with the same word (updating `sodium` removed `sodium-extra`). When several untracked jars match, the update stops and names them. A recorded file name that is not a plain file name is refused before anything is deleted.
 - Cleanup no longer deletes the newest valid backup of a tier when that archive has no checksum file and gets none (another owner, or a modification time that does not match the stamp in its name). The note about the missing checksum file was read as part of the protected file name, so the protection matched nothing.

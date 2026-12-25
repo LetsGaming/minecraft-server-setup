@@ -55,24 +55,22 @@ function getModSlugsFromArgs(args) {
   return null;
 }
 
+/** The mod IDs in json/modrinth_variables.json; "none" entries mean no mod. */
 function getModSlugsFromJson() {
+  let mod_ids;
   try {
-    const { mod_ids } = require("./json/modrinth_variables.json");
-    if (Array.isArray(mod_ids) && mod_ids.length > 0) {
-      const ids = mod_ids.filter((id) => id && id !== "none");
-      if (ids.length > 0) {
-        console.log(
-          `Using mod IDs from modrinth_variables.json: ${ids.join(", ")}`
-        );
-        return ids;
-      }
-    }
-  } catch {
-    // continue
+    ({ mod_ids } = require("./json/modrinth_variables.json"));
+  } catch (err) {
+    console.error(`Could not read json/modrinth_variables.json: ${err.message}`);
+    process.exit(1);
   }
-
-  console.error("No mod IDs provided via args or JSON.");
-  process.exit(1);
+  if (!Array.isArray(mod_ids)) {
+    console.error('json/modrinth_variables.json needs a "mod_ids" list (use ["none"] for no extra mods).');
+    process.exit(1);
+  }
+  const ids = mod_ids.filter((id) => id && id !== "none");
+  if (ids.length > 0) console.log(`Using mod IDs from modrinth_variables.json: ${ids.join(", ")}`);
+  return ids;
 }
 
 function getMinecraftVersionFromArgs(args) {
@@ -204,7 +202,11 @@ function selectCompatibleVersion(versions, mcVersion, loader) {
   const excluded = getExcludedSlugsFromArgs(args);
   const requested = getModSlugsFromArgs(args) || getModSlugsFromJson();
   const modSlugs = requested.filter((slug) => !excluded.has(slug));
-  if (modSlugs.length === 0 && requested.length > 0) {
+  if (requested.length === 0) {
+    console.log("No additional mods are listed in json/modrinth_variables.json. Nothing to download.");
+    return;
+  }
+  if (modSlugs.length === 0) {
     console.log("Every requested mod is on the exclude list. Nothing to download.");
     return;
   }
