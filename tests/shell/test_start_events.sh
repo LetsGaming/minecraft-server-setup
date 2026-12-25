@@ -39,6 +39,23 @@ test_crash_loop_emits_start_exit_restart_and_gave_up() {
   assert_contains "$(grep gave_up "$EVENTS")" '"exit_code":1' "and the last exit code"
 }
 
+test_a_service_does_not_wait_for_a_key_after_giving_up() {
+  make_instance "false"
+  sed -i 's/^WAIT_FOR_USER_INPUT=.*/WAIT_FOR_USER_INPUT="true"/' "$INST/variables.txt"
+  local real_screen real_timeout rc
+  real_screen="$(PATH="${PATH#"$T/bin:"}" command -v screen || true)"
+  real_timeout="$(PATH="${PATH#"$T/bin:"}" command -v timeout || true)"
+  if [[ -z "$real_screen" || -z "$real_timeout" ]]; then
+    skip "key wait under a service" "needs the real screen and timeout"
+    return
+  fi
+  # The generated unit runs start.sh inside screen, which gives it a terminal.
+  INVOCATION_ID=test-unit "$real_timeout" 30 "$real_screen" -DmS "mcsetup-test-$$" bash "$INST/start.sh"
+  rc=$?
+  assert_nonzero "$(( rc == 124 ? 0 : 1 ))" "start.sh ends instead of waiting for a key"
+  assert_eq 1 "$(count_type crash_loop_gave_up)" "after it gave up"
+}
+
 test_every_line_is_valid_json() {
   make_instance "false"
   bash "$INST/start.sh" > /dev/null 2>&1

@@ -13,7 +13,11 @@
 # capped retry. Steps below check their own exit status explicitly instead.
 set -o pipefail
 
+# Keeps the window open for a person who started the script by hand. Under a
+# systemd unit nobody can press a key, and the unit would stay "active" with
+# no server running, so there the wait is skipped (systemd sets INVOCATION_ID).
 pause() {
+  [[ -z "${INVOCATION_ID:-}" ]] || return 0
   read -n 1 -s -r -p "Press any key to continue"
 }
 
