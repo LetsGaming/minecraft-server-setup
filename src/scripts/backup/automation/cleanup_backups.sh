@@ -132,14 +132,18 @@ archive_is_valid() {
   return 0
 }
 
-# protected_archive <dir>: the newest valid archive of a tier, which is never
-# deleted, so retention can thin a tier out but not empty it of anything usable.
+# protected_archive <dir>: sets PROTECTED_ARCHIVE to the newest valid archive of
+# a tier, which is never deleted, so retention can thin a tier out but not empty
+# it of anything usable. The result is a variable, not output: archive_is_valid
+# prints notes and counts its checks, and both would be lost or mixed into the
+# name inside a command substitution.
 protected_archive() {
   local file
+  PROTECTED_ARCHIVE=""
   while IFS= read -r file; do
     [[ -n "$file" ]] || continue
     if archive_is_valid "$file"; then
-      echo "$file"
+      PROTECTED_ARCHIVE="$file"
       return 0
     fi
   done < <(list_archives "$1")
@@ -155,7 +159,8 @@ delete_surplus() {
     log "No $label backups to delete."
     return 0
   fi
-  keep="$(protected_archive "$dir")"
+  protected_archive "$dir"
+  keep="$PROTECTED_ARCHIVE"
   for file in "${backups[@]:$max_value}"; do
     if [[ "$file" == "$keep" ]]; then
       log "Keeping $file: it is the newest valid $label backup."
@@ -352,7 +357,8 @@ evict_until() {
   EVICTED_BYTES=0
   while IFS= read -r dir; do
     [[ -n "$dir" && -d "$dir" ]] || continue
-    keep="$(protected_archive "$dir")"
+    protected_archive "$dir"
+    keep="$PROTECTED_ARCHIVE"
     while IFS= read -r file; do
       [[ -n "$file" ]] || continue
       if [[ "$file" == "$keep" ]]; then

@@ -391,6 +391,19 @@ test_a_legacy_archive_whose_mtime_does_not_back_its_name_gets_no_sidecar() {
   assert_exists "$T/backups/hourly/minecraft_backup_2026-12-31_00-00-00.tar.zst" "it is still the protected newest valid archive of the tier"
 }
 
+test_a_legacy_archive_that_gets_no_sidecar_is_still_protected_when_it_is_surplus() {
+  setup
+  set_var MAX_HOURLY_BACKUPS 1
+  mk_backup hourly minecraft_backup_2026-12-31_00-00-00.tar.zst 9
+  make_archive "$T/backups/hourly/minecraft_backup_2026-01-01_00-00-00.tar.zst" good
+  rm -rf "$T/backups/.meta"
+  touch -d "2025-06-01 00:00:00" "$T/backups/hourly/minecraft_backup_2026-01-01_00-00-00.tar.zst"
+  run_script "$CLEANUP"
+  assert_rc 0 "$RC" "cleanup succeeds"
+  assert_contains "$OUT" "No sidecar written" "the note about the missing sidecar is printed"
+  assert_exists "$T/backups/hourly/minecraft_backup_2026-01-01_00-00-00.tar.zst" "the only valid archive of the tier stays although it is over the count"
+}
+
 test_a_sidecar_vouches_without_decompression() {
   setup
   set_var MAX_HOURLY_BACKUPS 1

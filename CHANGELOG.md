@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Cleanup no longer deletes the newest valid backup of a tier when that archive has no checksum file and gets none (another owner, or a modification time that does not match the stamp in its name). The note about the missing checksum file was read as part of the protected file name, so the protection matched nothing.
 - A backup that is short on disk space now gets room made for it. The space check passed the missing amount to `cleanup_backups.sh --make-room`, which takes the free space to reach, so nothing was evicted whenever the missing amount was smaller than what was already free, and the backup stopped with exit `73`.
 
 ## [5.0.0] - 2026-12-04
