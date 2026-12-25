@@ -6,8 +6,8 @@ source "$SCRIPT_DIR/common/server_control.sh"
 source "$SCRIPT_DIR/common/utils.sh"
 
 acquire_instance_lock "maintenance" || exit 1
-# Not while a backup, restore, rollback or upgrade runs (S-030): a scheduled
-# restart used to stop the server in the middle of a backup. Exit 75 = busy.
+# Not while a backup, restore, rollback or upgrade runs. Exit 75 = busy. The
+# lock is given back after each restart, so backups run during maintenance.
 acquire_operation_lock maintenance || exit 75
 
 init_log_file "$SCRIPT_DIR/logs" "maintenance.log"
@@ -80,7 +80,9 @@ restore_motd() {
 
 restart_server() {
     log "INFO" "Restarting server..."
+    acquire_operation_lock maintenance
     bash "$SCRIPT_DIR/restart.sh" --force
+    release_operation_lock
 }
 
 cleanup() {
@@ -92,8 +94,11 @@ cleanup() {
     fi
     log "INFO" "Maintenance script exited cleanly."
     release_instance_lock
+    if ! acquire_operation_lock maintenance; then
+        log "WARN" "Waiting for it to finish before the restart that ends maintenance. Press Ctrl+C to skip, then run $SCRIPT_DIR/restart.sh yourself."
+        until acquire_operation_lock maintenance > /dev/null; do sleep 5; done
+    fi
     restart_server
-    release_operation_lock
 }
 
 trap cleanup EXIT

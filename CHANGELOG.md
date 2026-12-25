@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Backups run during maintenance mode. Before, `maintenance.sh` held the operation lock for the whole window and every backup was skipped until you left it. The lock is now held only around the two restarts; when another operation runs as maintenance ends, the script waits for it and says so.
 - `update-server.js` takes the instance operation lock before it replaces the server jar (interactive and `--apply`), so it no longer runs beside a backup, restore or upgrade. `--plan` takes no lock.
 - When some mods fail to update, `update-mods.js` exits with an error and `ok: false` (the summary with `updated`, `upToDate` and `failed` is unchanged), and `update-server.js` says how many mods were left behind on screen and in the webhook instead of "Server fully updated".
 - A Modrinth timeout or rate limit during an update check is retried three times. A mod that still cannot be checked is reported as "could not be checked" and is never disabled; before, it was treated like a mod with no build for the new version.

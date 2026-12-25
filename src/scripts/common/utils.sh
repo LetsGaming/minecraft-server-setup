@@ -125,18 +125,30 @@ acquire_operation_lock() {
     # A script that already has an EXIT trap must call release_operation_lock from it.
     [[ -z "$(trap -p EXIT)" ]] && trap release_operation_lock EXIT
   fi
+  _have_flock && _OPERATION_LOCK_FD_HELD=true
   echo "$kind" > "$lock.kind" 2> /dev/null || true
   export MC_OPERATION_LOCK_HELD=1
   return 0
 }
 
 _OPERATION_LOCK_DIR_HELD=""
+_OPERATION_LOCK_FD_HELD=false
 
+# Gives the slot back, also before the process ends. Does nothing in a script
+# that passed because its parent holds the lock.
 release_operation_lock() {
   if [[ -n "$_OPERATION_LOCK_DIR_HELD" ]]; then
     rm -rf "$_OPERATION_LOCK_DIR_HELD"
     _OPERATION_LOCK_DIR_HELD=""
+  elif [[ "$_OPERATION_LOCK_FD_HELD" == true ]]; then
+    # Unlock, not only close: a child still running has inherited the descriptor.
+    flock -u 7
+    exec 7>&-
+    _OPERATION_LOCK_FD_HELD=false
+  else
+    return 0
   fi
+  unset MC_OPERATION_LOCK_HELD
 }
 
 release_instance_lock() {
