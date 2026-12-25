@@ -675,4 +675,14 @@ test_a_legacy_jar_link_without_a_stored_jar_is_removed_not_kept() {
   assert_eq "" "$(find "$T/server" -type l)" "no symlink at all in the live tree"
 }
 
+test_restore_refuses_when_space_is_short() {
+  setup
+  make_archive "$T/backups/hourly/minecraft_backup_a.tar.zst" older
+  export DF_SHIM_AVAIL=10 DU_SHIM_BYTES=1000000
+  run_script backup/restore.sh --file minecraft_backup_a.tar.zst --y
+  assert_rc 73 "$RC" "no space"
+  assert_contains "$OUT" "Not enough free space" "says why"
+  assert_file_content "$T/server/world/level.dat" current "world untouched"
+}
+
 run_tests

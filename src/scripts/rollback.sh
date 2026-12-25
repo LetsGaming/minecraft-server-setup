@@ -76,6 +76,7 @@ fi
 # check and the extraction use the opened inode.
 archive_open_trusted "$LATEST_BACKUP" || exit 1
 archive_name_is_credible "$LATEST_BACKUP" "$AR_FD" || exit 1
+require_restore_space "$SERVER_PATH" "$LATEST_BACKUP" "$AR_FD" || exit $?
 
 BACKUP_DATE=$(basename "$LATEST_BACKUP" | sed 's/minecraft_backup_//' | sed 's/\.tar\..*//' | tr '_' ' ')
 echo "[INFO] Most recent pre-update backup:"
@@ -161,10 +162,12 @@ SWAPPED=true
 echo "[INFO] Starting server..."
 systemctl_cmd start
 
-echo "[INFO] Rollback complete. Server is starting with the restored files."
+if ! wait_for_server_ready 120; then
+  echo "[ERROR] The files were rolled back, but $INSTANCE_NAME did not come back. Check it with: systemctl status $INSTANCE_NAME.service and: journalctl -u $INSTANCE_NAME.service -n 100" >&2
+  wait_for_notifications
+  exit 1
+fi
+echo "[INFO] Rollback complete. Server is running with the restored files."
 notify_success "rollback_complete" "Server $INSTANCE_NAME has been rolled back to backup from $BACKUP_DATE"
-
-# Wait for it to come up
-wait_for_server_ready 120 || echo "[WARN] Server may still be starting. Check logs."
 
 wait_for_notifications

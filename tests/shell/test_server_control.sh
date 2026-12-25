@@ -363,6 +363,7 @@ test_the_player_count_over_rcon_is_parsed_from_the_reply() {
 
 test_smart_restart_warns_when_the_player_count_is_unknown() {
   setup
+  server_reports_done
   server_running
   run_script smart_restart.sh --warn=5
   assert_rc 0 "$RC" "the restart goes ahead"
@@ -397,6 +398,7 @@ test_restart_restarts_the_server_when_the_console_cannot_be_reached() {
 
 test_smart_restart_force_restarts_when_the_console_stops_answering() {
   setup
+  server_reports_done
   server_running
   cat > "$T/bin/screen" <<SH
 #!/bin/bash
@@ -460,6 +462,106 @@ test_server_is_running_is_down_when_every_available_signal_says_so() {
   setup
   ( cd "$T/scripts" && source common/server_control.sh && source common/archive_restore.sh && server_is_running )
   assert_rc 1 "$?" "screen and systemctl both answer: down"
+}
+
+# ── a restart counts only when the server comes back ─────────────────────────
+
+# Notifications are printed instead of posted, so their order shows in the output.
+print_notifications() {
+  cat >> "$T/scripts/common/webhook.sh" <<'SH'
+notify_success() { echo "NOTIFY $1"; }
+notify_error() { echo "NOTIFY $1"; }
+SH
+}
+
+# The server logs "Done" while the script waits for it.
+server_reports_done() {
+  cat > "$T/bin/sleep" <<SH
+#!/bin/bash
+echo '[00:00:09] [Server thread/INFO]: Done (1.0s)! For help, type "help"' >> "$LOG"
+SH
+  chmod +x "$T/bin/sleep"
+}
+
+# Every reading of the clock is 50 seconds later than the one before.
+fast_clock() {
+  cat > "$T/bin/date" <<SH
+#!/bin/bash
+if [[ "\$*" == "+%s" ]]; then
+  now=\$(( \$(cat "$T/state/clock" 2>/dev/null || echo 0) + 50 ))
+  echo "\$now" | tee "$T/state/clock"
+  exit 0
+fi
+exec "$REAL_DATE" "\$@"
+SH
+  chmod +x "$T/bin/date"
+}
+
+test_an_rcon_server_that_never_answers_is_reported_as_not_started() {
+  setup
+  use_rcon_shim
+  print_notifications
+  fast_clock
+  export NODE_SHIM_RCON_RC=1
+  OUT="$(in_scripts wait_for_server_ready 120 2>&1)"; RC=$?
+  assert_rc 1 "$RC" "the wait fails"
+  assert_contains "$OUT" "NOTIFY server_start_failed" "the failure is notified"
+}
+
+test_smart_restart_restarts_a_running_server_whose_rcon_is_silent() {
+  setup
+  use_rcon_shim
+  print_notifications
+  fast_clock
+  server_running
+  export NODE_SHIM_RCON_RC=1
+  run_script smart_restart.sh --warn=5
+  assert_not_contains "$OUT" "Nothing to restart" "a hung server is not a stopped one"
+  assert_logged "systemctl restart testinst.service" "the unit is restarted"
+  assert_nonzero "$RC" "it did not come back, so the run fails"
+  assert_not_contains "$OUT" "NOTIFY server_restart" "no success notification"
+  assert_contains "$OUT" "journalctl -u testinst.service" "says what to check"
+}
+
+test_smart_restart_leaves_a_stopped_server_alone() {
+  setup
+  run_script smart_restart.sh --warn=5
+  assert_rc 0 "$RC" "nothing to do"
+  assert_contains "$OUT" "Nothing to restart" "says so"
+  assert_not_logged "systemctl restart" "no restart"
+}
+
+test_smart_restart_fails_when_the_server_does_not_come_back() {
+  setup
+  print_notifications
+  server_running
+  run_script smart_restart.sh --warn=5
+  assert_nonzero "$RC" "the run fails"
+  assert_not_contains "$OUT" "Server restarted." "not reported as restarted"
+  assert_not_contains "$OUT" "NOTIFY server_restart" "no success notification"
+  assert_contains "$OUT" "systemctl status testinst.service" "says what to check"
+}
+
+test_smart_restart_of_an_empty_server_fails_when_it_does_not_come_back() {
+  setup
+  print_notifications
+  server_running
+  export SCREEN_SHIM_SAVE_LOG="$LOG"
+  export SCREEN_SHIM_LIST_REPLY="[00:00:05] [Server thread/INFO]: There are 0 of a max of 20 players online:"
+  run_script smart_restart.sh --warn=5
+  assert_contains "$OUT" "No players online" "took the empty-server path"
+  assert_nonzero "$RC" "the run fails"
+  assert_not_contains "$OUT" "NOTIFY server_restart" "no success notification"
+}
+
+test_smart_restart_reports_success_once_the_server_is_ready() {
+  setup
+  print_notifications
+  server_reports_done
+  server_running
+  run_script smart_restart.sh --warn=5
+  assert_rc 0 "$RC" "the run succeeds"
+  assert_contains "${OUT#*Server is ready.}" "NOTIFY server_restart" "success is notified after the server is ready"
 }
 
 run_tests

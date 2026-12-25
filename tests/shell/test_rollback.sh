@@ -4,7 +4,16 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib/assert.sh"
 source "$HERE/lib/fixture.sh"
 
-setup() { make_fixture; trap cleanup_fixture EXIT; }
+# Once the server has been started again, it logs "Done" while the script waits.
+setup() {
+  make_fixture
+  trap cleanup_fixture EXIT
+  cat > "$T/bin/sleep" <<SH
+#!/bin/bash
+grep -q '^systemctl start' "$SHIM_LOG" && echo '[00:00:09] [Server thread/INFO]: Done (1.0s)! For help, type "help"' >> "$T/server/logs/latest.log"
+exit 0
+SH
+}
 ROLLBACK="rollback.sh"
 UPDATE_DIR_REL="archives/update"
 
@@ -169,7 +178,7 @@ test_rollback_carries_logs_over_from_the_live_tree() {
   server_running
   run_script "$ROLLBACK" --y
   assert_rc 0 "$RC" "rollback exits 0"
-  assert_file_content "$T/server/logs/latest.log" current-log "logs/ survive the rollback"
+  assert_eq current-log "$(head -n1 "$T/server/logs/latest.log")" "logs/ survive the rollback"
 }
 
 
@@ -256,6 +265,35 @@ SH
   assert_rc 1 "$RC" "the rollback refuses"
   assert_contains "$OUT" "changed after it was opened" "says why"
   assert_file_content "$T/server/world/level.dat" current "world untouched"
+}
+
+test_rollback_refuses_before_unpacking_when_space_is_short() {
+  setup
+  make_archive "$T/backups/$UPDATE_DIR_REL/minecraft_backup_a.tar.zst" before-update
+  server_running
+  export DF_SHIM_AVAIL=10 DU_SHIM_BYTES=1000000
+  run_script "$ROLLBACK" --y
+  assert_rc 73 "$RC" "no space"
+  assert_contains "$OUT" "Not enough free space" "says why"
+  assert_not_logged "tar -x" "nothing is unpacked"
+  assert_not_logged "systemctl stop" "the server was never stopped"
+  assert_file_content "$T/server/world/level.dat" current "world untouched"
+}
+
+test_rollback_fails_when_the_server_does_not_come_back() {
+  setup
+  printf '#!/bin/bash\nexit 0\n' > "$T/bin/sleep"
+  cat >> "$T/scripts/common/webhook.sh" <<'SH'
+notify_success() { echo "NOTIFY $1"; }
+SH
+  make_archive "$T/backups/$UPDATE_DIR_REL/minecraft_backup_a.tar.zst" before-update
+  server_running
+  run_script "$ROLLBACK" --y
+  assert_nonzero "$RC" "the run fails"
+  assert_file_content "$T/server/world/level.dat" before-update "the files were rolled back"
+  assert_not_contains "$OUT" "NOTIFY rollback_complete" "no success notification"
+  assert_not_contains "$OUT" "Rollback complete" "not reported as complete"
+  assert_contains "$OUT" "journalctl -u testinst.service" "says what to check"
 }
 
 run_tests

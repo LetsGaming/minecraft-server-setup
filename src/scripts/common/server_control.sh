@@ -415,6 +415,7 @@ wait_for_server_ready() {
       local elapsed=$(( $(date +%s) - start_time ))
       if (( elapsed >= timeout )); then
         echo "[WARN] Server did not respond to RCON within ${timeout}s."
+        notify_error "server_start_failed" "Server $INSTANCE_NAME did not start within ${timeout}s."
         return 1
       fi
       if _rcon_send "list" &>/dev/null; then

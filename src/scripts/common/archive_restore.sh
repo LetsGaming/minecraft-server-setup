@@ -8,6 +8,7 @@ _ar_info() { echo "[INFO] $*"; }
 
 # Hash and mtime helpers shared with the backup scripts.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../backup/lib/bk_common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../backup/lib/bk_space.sh"
 
 # resolve_backup_file <path> <tier_dir>
 # Prints the canonical path of a backup archive. <path> is either absolute or
@@ -149,6 +150,24 @@ archive_close() {
   if [[ -n "$AR_FD" ]]; then
     exec {AR_FD}<&-
     AR_FD=""
+  fi
+}
+
+# require_restore_space <server_dir> <archive_file> <archive_fd>
+# Returns 73 when the filesystem next to the server directory cannot hold the
+# unpacked tree. The kept pre-restore copy is only a rename and needs no room.
+require_restore_space() {
+  local server="$1" archive="$2" fd="$3" need=0 archive_bytes avail
+  if [[ -d "$server" ]]; then
+    need="$(du -sb -- "$server" 2>/dev/null | cut -f1 || echo 0)"
+  fi
+  [[ "$need" =~ ^[0-9]+$ ]] || need=0
+  archive_bytes="$(stat -L -c %s "/dev/fd/$fd" 2>/dev/null || stat -c %s -- "$archive" 2>/dev/null || echo 0)"
+  (( archive_bytes * 3 > need )) && need=$(( archive_bytes * 3 ))
+  avail="$(bk_space_available "$(dirname "${server%/}")" 2>/dev/null || echo "")"
+  if [[ "$avail" =~ ^[0-9]+$ ]] && (( avail < need )); then
+    _ar_error "Not enough free space next to $server: about $(bk_human_bytes "$need") needed for the restored tree, $(bk_human_bytes "$avail") free. Free up space there and run this again."
+    return 73
   fi
 }
 

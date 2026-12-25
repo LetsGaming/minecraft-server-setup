@@ -3,6 +3,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common/server_control.sh"
+source "$SCRIPT_DIR/common/archive_restore.sh"
 source "$SCRIPT_DIR/common/utils.sh"
 # Not while a backup, restore, rollback or upgrade runs (S-030): a scheduled
 # restart used to stop the server in the middle of a backup. Exit 75 = busy.
@@ -40,10 +41,29 @@ if ! [[ "$WARN_TIME" =~ ^[0-9]+$ ]]; then
 fi
 WARN_TIME=$((10#$WARN_TIME))
 
+# confirm_restart <notification text>: only a server that comes back counts as
+# restarted.
+confirm_restart() {
+  if ! wait_for_server_ready 120; then
+    echo "[ERROR] $INSTANCE_NAME did not come back after the restart. Check it with: systemctl status $INSTANCE_NAME.service and: journalctl -u $INSTANCE_NAME.service -n 100" >&2
+    wait_for_notifications
+    exit 1
+  fi
+  echo "[INFO] Server restarted."
+  notify_success "server_restart" "$1"
+}
+
 # ── Check if restart makes sense ──
-if ! server_reachable; then
+# The process state, not the console, decides this: a hung server does not
+# answer RCON and is the one that most needs the restart.
+SERVER_STATE=0
+server_is_running || SERVER_STATE=$?
+if (( SERVER_STATE == 1 )); then
   echo "[INFO] Server is not running. Nothing to restart."
   exit 0
+elif (( SERVER_STATE != 0 )); then
+  echo "[ERROR] Cannot tell whether $INSTANCE_NAME is running; not restarting. Check it with: systemctl status $INSTANCE_NAME.service" >&2
+  exit 1
 fi
 
 # A count that could not be read is not a count of zero: assume players are on.
@@ -58,9 +78,7 @@ if [[ "$PLAYER_COUNT_KNOWN" == true && "$PLAYER_COUNT" -eq 0 && "$FORCE" != true
   echo "[INFO] No players online. Restarting immediately (no warning needed)."
   save_and_wait 2>/dev/null || true
   systemctl_cmd restart
-  echo "[INFO] Server restarted."
-  notify_success "server_restart" "Server $INSTANCE_NAME restarted (no players online)."
-  wait_for_server_ready 120 || true
+  confirm_restart "Server $INSTANCE_NAME restarted (no players online)."
   wait_for_notifications
   exit 0
 fi
@@ -87,11 +105,9 @@ save_and_wait 2>/dev/null || true
 announce "Server §6is restarting§r now!"
 systemctl_cmd restart
 
-echo "[INFO] Server restarted."
 if [[ "$PLAYER_COUNT_KNOWN" == true ]]; then
-  notify_success "server_restart" "Server $INSTANCE_NAME restarted ($PLAYER_COUNT players were online)."
+  confirm_restart "Server $INSTANCE_NAME restarted ($PLAYER_COUNT players were online)."
 else
-  notify_success "server_restart" "Server $INSTANCE_NAME restarted (the player count could not be read)."
+  confirm_restart "Server $INSTANCE_NAME restarted (the player count could not be read)."
 fi
-wait_for_server_ready 120 || true
 wait_for_notifications

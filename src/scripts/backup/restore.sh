@@ -221,21 +221,7 @@ echo "[INFO] Selected backup: $BACKUP_TO_RESTORE"
 # a hard stop. Stop the server first (or use rollback.sh, which does it).
 require_server_stopped || exit 3
 
-# The restored tree is unpacked next to the server directory; the kept
-# pre-restore copy is only a rename and needs no extra room.
-STAGING_PARENT="$(dirname "${SERVER_PATH%/}")"
-NEED_BYTES=0
-if [[ -d "$SERVER_PATH" ]]; then
-    NEED_BYTES="$(du -sb -- "$SERVER_PATH" 2>/dev/null | cut -f1 || echo 0)"
-fi
-[[ "$NEED_BYTES" =~ ^[0-9]+$ ]] || NEED_BYTES=0
-ARCHIVE_BYTES="$(stat -L -c %s "/dev/fd/$AR_FD" 2>/dev/null || stat -c %s -- "$BACKUP_TO_RESTORE" 2>/dev/null || echo 0)"
-(( ARCHIVE_BYTES * 3 > NEED_BYTES )) && NEED_BYTES=$(( ARCHIVE_BYTES * 3 ))
-AVAIL_BYTES="$(bk_space_available "$STAGING_PARENT" 2>/dev/null || echo "")"
-if [[ "$AVAIL_BYTES" =~ ^[0-9]+$ ]] && (( AVAIL_BYTES < NEED_BYTES )); then
-    echo "[ERROR] Not enough free space next to $SERVER_PATH: about $(bk_human_bytes "$NEED_BYTES") needed for the restored tree, $(bk_human_bytes "$AVAIL_BYTES") free."
-    exit 73
-fi
+require_restore_space "$SERVER_PATH" "$BACKUP_TO_RESTORE" "$AR_FD" || exit $?
 
 if [[ -d "$SERVER_PATH" && -n "$(ls -A "$SERVER_PATH")" ]]; then
     if [[ "$KEEP_MODE" == keep ]]; then
