@@ -291,6 +291,31 @@ test("startAndWatch reads a rotated log from the start", () => {
   assert.deepEqual(startAndWatch(w, 30), { ok: true });
 });
 
+test("a mod that could not be checked is never disabled and is reported as such", () => {
+  const w = world({
+    plan: { ...PLAN, unavailable: ["lithium"], unchecked: ["sodium"] },
+    apply: { ...OK, stdout: json({ ok: true, version: "1.21.5", modUpdateFailed: ["lithium", "sodium"], modUpdateUnchecked: ["sodium"] }) },
+    startResults: ["crash", "ready"],
+  });
+  const r = runUpgrade(w, OPTS);
+  assert.equal(r.branch, "mods_disabled");
+  assert.deepEqual(r.disabled, ["lithium"]);
+  assert.deepEqual(r.unchecked, ["sodium"]);
+  assert.deepEqual(r.keptOnOldBuild, ["sodium"]);
+  assert.ok(w.emitted.some((e) => /could not be checked.*sodium/i.test(e.msg ?? "")));
+});
+
+test("a mod that has no build on the second look can be disabled although the plan could not check it", () => {
+  const w = world({
+    plan: { ...PLAN, unchecked: ["sodium"] },
+    apply: { ...OK, stdout: json({ ok: true, version: "1.21.5", modUpdateFailed: ["sodium"], modUpdateUnchecked: [] }) },
+    startResults: ["crash", "ready"],
+  });
+  const r = runUpgrade(w, OPTS);
+  assert.deepEqual(r.disabled, ["sodium"]);
+  assert.equal(r.unchecked, undefined);
+});
+
 test("mods that failed to update are reported as kept on their old build (S-014)", () => {
   const w = world({
     apply: { ...OK, stdout: json({ phase: "mods", msg: "m" }, { ok: true, version: "1.21.5", modUpdateFailed: ["lithium"] }) },

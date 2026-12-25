@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `update-server.js` takes the instance operation lock before it replaces the server jar (interactive and `--apply`), so it no longer runs beside a backup, restore or upgrade. `--plan` takes no lock.
+- When some mods fail to update, `update-mods.js` exits with an error and `ok: false` (the summary with `updated`, `upToDate` and `failed` is unchanged), and `update-server.js` says how many mods were left behind on screen and in the webhook instead of "Server fully updated".
+- A Modrinth timeout or rate limit during an update check is retried three times. A mod that still cannot be checked is reported as "could not be checked" and is never disabled; before, it was treated like a mod with no build for the new version.
 - A server that gave up after a crash loop no longer waits for a key press when it runs as a systemd service. The unit stayed "active" with no server running, so the start limit and status checks saw nothing wrong. Existing installs get the corrected `start.sh` through the `instance_start_script` migration of `migrate.sh`.
 - A mirror pull with mod sync copies the data folders inside `mods/` (for example LuckPerms groups and users) after the creative server has stopped, not before. Changes made during the warning countdown were lost, and a file copied in the middle of a write could be damaged.
 - `migrate.sh` finishes an instance folder move that an earlier run was killed in the middle of. Before, the folder was in `instances/` while `variables.txt`, the systemd unit and the API wrapper config still named the old path, a rerun saw nothing to do, and verification passed. Verification now also checks that `SERVER_PATH` is a folder.

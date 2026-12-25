@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { makeInstance } = require("./helpers.cjs");
 
 function withInstance(fn) {
@@ -99,5 +101,63 @@ test(
     const out = JSON.parse(res.stdout);
     assert.deepEqual(out.results.map((r) => [r.slug, r.status, r.latestVersionId]), [["sit!", "update_available", "s2"]]);
     assert.ok(inst.requests().some((u) => u.endsWith("/project/sit!")), inst.requests().join("\n"));
+  }),
+);
+
+/** Run a check in which every request to the sodium project fails `times` times first. */
+function runFlaky(inst, { times, status, code }) {
+  const preload = path.join(inst.root, "flaky.cjs");
+  fs.writeFileSync(
+    preload,
+    `const axios = require("axios");
+const real = axios.get;
+let left = ${times};
+axios.get = (url, config) => {
+  if (!url.endsWith("/project/sodium") || left-- <= 0) return real(url, config);
+  require("fs").appendFileSync(process.env.AXIOS_STUB_LOG, url + "\\n");
+  const err = new Error("no answer");
+  err.code = ${JSON.stringify(code ?? null)};
+  if (${status ?? 0}) err.response = { status: ${status ?? 0}, data: {} };
+  return Promise.reject(err);
+};
+`,
+  );
+  const res = inst.run("check-updates.js", ["1.21.5", "--only=sodium", "--json"], {
+    NODE_OPTIONS: `--require ${path.join(__dirname, "axiosStub.cjs").split(path.sep).join("/")} --require ${preload.split(path.sep).join("/")}`,
+    MC_TEST_RETRY_DELAY_MS: "1",
+  });
+  return {
+    status: JSON.parse(res.stdout).results[0].status,
+    tries: inst.requests().filter((u) => u.endsWith("/project/sodium")).length,
+  };
+}
+
+for (const [name, failure] of [
+  ["a timeout", { code: "ECONNABORTED" }],
+  ["HTTP 429", { status: 429 }],
+  ["HTTP 503", { status: 503 }],
+]) {
+  test(
+    `a request that ends in ${name} is tried again`,
+    withInstance((inst) => {
+      seed(inst);
+      assert.deepEqual(runFlaky(inst, { times: 3, ...failure }), { status: "update_available", tries: 4 });
+    }),
+  );
+}
+
+test(
+  "after three retries the mod is reported as an error",
+  withInstance((inst) => {
+    seed(inst);
+    assert.deepEqual(runFlaky(inst, { times: 99, status: 500 }), { status: "error", tries: 4 });
+  }),
+);
+
+test(
+  "an HTTP 404 is not tried again",
+  withInstance((inst) => {
+    seed(inst);
+    assert.deepEqual(runFlaky(inst, { times: 99, status: 404 }), { status: "error", tries: 1 });
   }),
 );

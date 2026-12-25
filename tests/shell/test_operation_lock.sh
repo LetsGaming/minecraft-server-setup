@@ -63,4 +63,40 @@ test_mkdir_lock_of_a_dead_holder_is_taken_over() {
   assert_rc 0 "$RC" "the holder is gone"
 }
 
+# The server update against a lock somebody else holds. No request is answered,
+# so a run that gets past the lock fails on its first download instead.
+run_server_update() { # args... -> sets RC, OUT
+  cp -r "$SCRIPTS_SRC/update" "$T/scripts/"
+  echo '{"gameVersion":"1.21.1","modLoader":"vanilla","mods":{}}' > "$T/scripts/common/downloaded_versions.json"
+  echo '{}' > "$T/stub.json"
+  OUT="$(cd "$T/scripts" && NODE_OPTIONS="--require $SHELL_TEST_DIR/../js/axiosStub.cjs" AXIOS_STUB_FILE="$T/stub.json" \
+    MC_TEST_NO_FLOCK=1 MC_TEST_LOCK_WAIT=1 node update/update-server.js "$@" 2>&1 < /dev/null)"
+  RC=$?
+}
+
+hold_the_lock() {
+  mkdir -p "$T/locks/operation_testinst.lock.d"
+  echo "$$" > "$T/locks/operation_testinst.lock.d/pid"
+  echo "restore" > "$T/locks/operation_testinst.lock.kind"
+}
+
+test_a_server_update_does_not_run_beside_another_operation() {
+  setup
+  hold_the_lock
+  run_server_update 1.21.5 --apply --json
+  assert_rc 75 "$RC" "--apply is refused"
+  assert_contains "$OUT" "Another operation (restore)" "says which one"
+  run_server_update 1.21.5 --yes
+  assert_rc 75 "$RC" "the interactive update is refused"
+}
+
+test_a_server_update_started_by_the_holder_runs() {
+  setup
+  hold_the_lock
+  export MC_OPERATION_LOCK_HELD=1
+  run_server_update 1.21.5 --apply --json
+  assert_rc 1 "$RC" "it gets past the lock and fails on the unanswered download"
+  assert_contains "$OUT" "no canned response" "it went on to the version list"
+}
+
 run_tests

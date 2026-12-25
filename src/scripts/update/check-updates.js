@@ -55,15 +55,38 @@ if (!mcVersion || !modLoader) {
 
 const extractVersionId = (entry) => normalizeEntry(entry).versionId;
 
+const RETRIES = 3;
+// Tests set a short delay; nothing else should.
+const RETRY_DELAY_MS = Number.parseInt(process.env.MC_TEST_RETRY_DELAY_MS ?? "", 10) || 500;
+
+/** True for a failure that may pass on its own: a timeout, a rate limit or a server error. */
+function isTransient(err) {
+  const status = err.response?.status;
+  return status === 429 || status >= 500 || err.code === "ECONNABORTED" || err.code === "ETIMEDOUT";
+}
+
+async function getWithRetry(url, config) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      return await axios.get(url, config);
+    } catch (err) {
+      if (attempt >= RETRIES || !isTransient(err)) throw err;
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * 2 ** attempt));
+    }
+  }
+}
+
 async function checkModUpdate(slug, currentVersionId) {
   try {
-    const projectRes = await axios.get(
+    const projectRes = await getWithRetry(
       `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}`,
     );
     const project = projectRes.data;
     const projectId = project.project_id || project.id;
 
-    const versionRes = await axios.get(
+    const versionRes = await getWithRetry(
       `https://api.modrinth.com/v2/project/${encodeURIComponent(projectId)}/version`,
       {
         params: {

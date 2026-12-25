@@ -150,7 +150,7 @@ test(
 );
 
 test(
-  "a failed download is reported per mod and leaves no temp file",
+  "a failed download is reported per mod, fails the run and leaves no temp file",
   withInstance((inst) => {
     fs.writeFileSync(path.join(inst.mods, "sodium-1.0.jar"), "OLD");
     inst.writeManifest({
@@ -161,10 +161,16 @@ test(
     const table = updateTable();
     delete table[`${CDN}/sodium-2.0.jar`];
     inst.stub(table);
-    const out = lastJson(inst.run("update-mods.js", ["--json"]).stdout);
-    assert.equal(out.ok, true);
+    const res = inst.run("update-mods.js", ["--json"]);
+    assert.equal(res.code, 1, res.stderr);
+    const out = lastJson(res.stdout);
+    assert.equal(out.ok, false);
+    assert.deepEqual([out.updated, out.upToDate], [[], []]);
     assert.equal(out.failed.length, 1);
     assert.equal(out.failed[0].slug, "sodium");
+    const human = inst.run("update-mods.js");
+    assert.equal(human.code, 1);
+    assert.match(human.stderr, /1 mod\(s\) were not updated.*again/);
     assert.ok(fs.existsSync(path.join(inst.mods, "sodium-1.0.jar")));
     assert.deepEqual(fs.readdirSync(inst.mods).filter((f) => f.endsWith(".tmp")), []);
   }),

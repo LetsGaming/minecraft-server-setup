@@ -202,7 +202,7 @@ async function runUpdates({ mcVersion = null, only = null } = {}) {
       // checked or has no build to move to, which is not the same as being current.
       const reason = mod.error ?? mod.message ?? mod.status;
       console.error(`Could not check ${mod.slug}: ${reason}`);
-      failed.push({ slug: mod.slug, error: String(reason) });
+      failed.push({ slug: mod.slug, error: String(reason), ...(mod.status === "error" && { unchecked: true }) });
       continue;
     }
     if (!mod.downloadUrl) {
@@ -310,7 +310,14 @@ async function main() {
     }
 
     const summary = await runUpdates({ mcVersion: args.get("mcVersion") });
-    if (JSON_MODE) emitJson({ ok: true, ...summary });
+    const notUpdated = [...new Set(summary.failed.map((f) => f.slug))];
+    if (JSON_MODE) emitJson({ ok: notUpdated.length === 0, ...summary });
+    else if (notUpdated.length > 0) {
+      console.error(
+        `${notUpdated.length} mod(s) were not updated: ${notUpdated.join(", ")}. Fix the cause shown above, then run update-mods.js again.`,
+      );
+    }
+    if (notUpdated.length > 0) process.exitCode = 1;
   } catch (err) {
     failWith("error", err.message);
   }

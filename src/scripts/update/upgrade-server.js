@@ -19,6 +19,9 @@
  * Progress is NDJSON on stdout (and the same lines in the status file), one
  * object per line: {seq, ts, phase, status, msg} and a final {type:"result"}.
  *
+ * A mod whose update check failed is reported as "could not be checked" and is
+ * never disabled.
+ *
  * --expect-unavailable is the list of mods a person was shown as unavailable
  * or unchecked. The job refuses to start only if its own check finds a mod
  * with no build that is not on that list.
@@ -171,6 +174,7 @@ function runUpgrade(deps, opts) {
   // ── plan check ──
   let plan;
   let unavailable = [];
+  let unchecked = [];
   if (opts.version) {
     say("plan", "running", `Checking ${opts.version}`);
     // After "--" (S-022): a version can never be read as a flag of update-server.
@@ -181,6 +185,7 @@ function runUpgrade(deps, opts) {
       return finish({ ok: false, rolledBack: false, reason: "plan_failed", detail: plan?.error ?? planRun.stderr });
     }
     unavailable = [...plan.unavailable].sort();
+    unchecked = [...(plan.unchecked ?? [])].sort();
     // The person confirmed a list of mods that may be disabled if the new
     // version does not start. Refuse only when this check finds one with no
     // build that was not on it. A listed mod that turns out fine is no reason
@@ -205,7 +210,7 @@ function runUpgrade(deps, opts) {
         });
       }
     }
-    say("plan", "done", `${plan.current ?? "?"} to ${plan.target}`, { unavailable, java: plan.java });
+    say("plan", "done", `${plan.current ?? "?"} to ${plan.target}`, { unavailable, unchecked, java: plan.java });
   } else {
     plan = { ok: true, current: null, target: null, unavailable: [], java: null };
     say("plan", "done", "Chunk prune only");
@@ -264,11 +269,17 @@ function runUpgrade(deps, opts) {
     }
     // Mods whose update failed are still on their old build (S-014); say so
     // and report them with the ones that had no build at all.
+    // The install checked every mod again, so its "could not be checked" list
+    // replaces the plan's. A mod the plan found without a build stays one.
+    unchecked = (applyEnd.modUpdateUnchecked ?? []).filter((slug) => !unavailable.includes(slug));
     for (const slug of applyEnd.modUpdateFailed ?? []) {
-      if (!unavailable.includes(slug)) unavailable.push(slug);
+      if (!unavailable.includes(slug) && !unchecked.includes(slug)) unavailable.push(slug);
     }
     if ((applyEnd.modUpdateFailed ?? []).length > 0) {
       say("apply.mods", "error", `Not updated, still on the old build: ${applyEnd.modUpdateFailed.join(", ")}`);
+    }
+    if (unchecked.length > 0) {
+      say("apply.mods", "error", `Could not be checked, so they will not be disabled: ${unchecked.join(", ")}`);
     }
     say("apply", "done", `Installed ${plan.target}`);
   }
@@ -299,6 +310,7 @@ function runUpgrade(deps, opts) {
   const pruned = pruneResult
     ? { prunedChunks: pruneResult.deletedChunks, bytesFreed: pruneResult.bytesFreed }
     : {};
+  const notChecked = unchecked.length > 0 ? { unchecked } : {};
 
   // ── start, first try: every mod as it is ──
   say("start", "running", "Starting the new version");
@@ -312,7 +324,8 @@ function runUpgrade(deps, opts) {
       target: plan.target,
       archive,
       disabled: [],
-      keptOnOldBuild: unavailable,
+      keptOnOldBuild: [...unavailable, ...unchecked],
+      ...notChecked,
       ...pruned,
     });
   }
@@ -339,7 +352,8 @@ function runUpgrade(deps, opts) {
         target: plan.target,
         archive,
         disabled,
-        keptOnOldBuild: unavailable.filter((s) => !disabled.includes(s)),
+        keptOnOldBuild: [...unavailable.filter((s) => !disabled.includes(s)), ...unchecked],
+        ...notChecked,
         ...pruned,
       });
     }

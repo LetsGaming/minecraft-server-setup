@@ -151,8 +151,110 @@ test("unavailableMods picks the statuses that mean no build", () => {
       { slug: "d", status: "update_available" },
     ],
   });
-  assert.deepEqual(picked.map((m) => m.slug), ["b", "c"]);
+  assert.deepEqual(picked.map((m) => m.slug), ["b"], "a failed check is not a missing build");
 });
+
+const HOOK = "https://hooks.example/x";
+const AXIOS_STUB = path.join(__dirname, "axiosStub.cjs").split(path.sep).join("/");
+
+/** Environment for a run: a short check retry delay, and webhook bodies written to a file. */
+function withHookLog(inst) {
+  const log = path.join(inst.root, "hooks.log");
+  const preload = path.join(inst.root, "hooks.cjs");
+  fs.writeFileSync(
+    preload,
+    `require("axios").post = (url, body) => { require("fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(body) + "\\n"); return Promise.resolve({}); };\n`,
+  );
+  return {
+    log,
+    env: {
+      NODE_OPTIONS: `--require ${AXIOS_STUB} --require ${preload.split(path.sep).join("/")}`,
+      MC_TEST_RETRY_DELAY_MS: "1",
+    },
+  };
+}
+
+function failTheCheck(inst, slug) {
+  const table = JSON.parse(fs.readFileSync(inst.stubFile, "utf8"));
+  table[PROJECT(slug)] = { status: 503, json: {} };
+  inst.stub(table);
+}
+
+test(
+  "--plan lists a mod whose check failed as unchecked, not as unavailable",
+  withInstance((inst) => {
+    seed(inst, { mods: { sodium: { versionId: "v1" } } });
+    failTheCheck(inst, "sodium");
+    const res = inst.run("update-server.js", ["1.21.5", "--plan", "--json"], { ...withJava(inst, 21), MC_TEST_RETRY_DELAY_MS: "1" });
+    assert.equal(res.code, 0, res.stderr);
+    const [out] = lines(res.stdout);
+    assert.deepEqual(out.unavailable, []);
+    assert.deepEqual(out.unchecked, ["sodium"]);
+  }),
+);
+
+test(
+  "--apply succeeds with a mod that could not be checked and says which it was",
+  withInstance((inst) => {
+    seed(inst, { mods: { sodium: { versionId: "v1" } } });
+    failTheCheck(inst, "sodium");
+    const res = inst.run("update-server.js", ["1.21.5", "--apply", "--json"], { ...withJava(inst, 21), MC_TEST_RETRY_DELAY_MS: "1" });
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    const last = lines(res.stdout).at(-1);
+    assert.equal(last.ok, true);
+    assert.deepEqual(last.modUpdateFailed, ["sodium"]);
+    assert.deepEqual(last.modUpdateUnchecked, ["sodium"]);
+  }),
+);
+
+test(
+  "an interactive update with a mod left behind says so, on screen and in the webhook",
+  { skip: process.platform === "win32" && "runs the backup script with bash" },
+  withInstance((inst) => {
+    seed(inst, { mods: { sodium: { versionId: "v1" } } });
+    failTheCheck(inst, "sodium");
+    fs.appendFileSync(path.join(inst.scripts, "common", "variables.txt"), `WEBHOOK_URL="${HOOK}"\n`);
+    fs.mkdirSync(path.join(inst.scripts, "backup"), { recursive: true });
+    fs.writeFileSync(path.join(inst.scripts, "backup", "backup.sh"), "exit 0\n");
+    const hooks = withHookLog(inst);
+    const res = inst.run("update-server.js", ["1.21.5", "--yes"], { ...withJava(inst, 21), ...hooks.env });
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /could not be checked[\s\S]*sodium/i);
+    assert.doesNotMatch(res.stdout, /not available for this version|fully updated/);
+    assert.match(res.stdout.trim().split("\n").at(-1), /1 mod\(s\) were not updated: sodium/);
+    const sent = fs.readFileSync(hooks.log, "utf8");
+    assert.match(sent, /1 mod\(s\) were not updated/);
+    assert.doesNotMatch(sent, /successfully/);
+  }),
+);
+
+test(
+  "--apply and the interactive update wait for the operation lock, --plan does not",
+  withInstance((inst) => {
+    seed(inst);
+    const locks = path.join(inst.root, "locks");
+    const held = path.join(locks, "operation_inst.lock.d");
+    fs.mkdirSync(held, { recursive: true });
+    fs.writeFileSync(path.join(held, "pid"), `${process.pid}\n`);
+    const env = {
+      ...withJava(inst, 21),
+      INSTANCE_LOCK_DIR: locks,
+      MC_TEST_NO_FLOCK: "1",
+      MC_TEST_LOCK_WAIT: "1",
+      MC_OPERATION_LOCK_HELD: "",
+    };
+    const apply = inst.run("update-server.js", ["1.21.5", "--apply", "--json"], env);
+    assert.equal(apply.code, 75, apply.stdout + apply.stderr);
+    assert.equal(lines(apply.stdout)[0].code, "busy");
+    const interactive = inst.run("update-server.js", ["1.21.5", "--yes"], env);
+    assert.equal(interactive.code, 75, interactive.stdout + interactive.stderr);
+    assert.equal(fs.existsSync(path.join(inst.server, "server.jar")), false);
+    const plan = inst.run("update-server.js", ["1.21.5", "--plan", "--json"], env);
+    assert.equal(plan.code, 0, plan.stdout + plan.stderr);
+    const child = inst.run("update-server.js", ["1.21.5", "--apply", "--json"], { ...env, MC_OPERATION_LOCK_HELD: "1" });
+    assert.equal(child.code, 0, "the holder's own run goes straight through: " + child.stderr);
+  }),
+);
 
 // S-007: an upgrade that needs a newer Java points the server at it.
 test("setServerJava rewrites JAVA= in the server's variables.txt, and only there", () => {

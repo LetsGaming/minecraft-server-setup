@@ -22,6 +22,9 @@
  *   --keep-incompatible  Do not disable mods that have no build for the
  *              target. (--apply never disables them; the caller decides.)
  *
+ * The interactive mode and --apply change files, so they run under the
+ * instance's operation lock (lib/opLock.js). --plan takes no lock.
+ *
  * Self-contained: no dependency on the setup project directory.
  * All paths are resolved relative to this script's location.
  */
@@ -66,8 +69,11 @@ const BACKUP_SCRIPT = path.resolve(SCRIPT_DIR, "..", "backup", "backup.sh");
 const MOJANG_MANIFEST_URL =
   "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
-/** Statuses from check-updates.js that mean "no build for the target". */
-const UNAVAILABLE_STATUSES = ["no_versions", "no_matching_version", "error"];
+/**
+ * Statuses from check-updates.js that mean "no build for the target". A failed
+ * check ("error") says nothing about the mod, so it must not get it disabled.
+ */
+const UNAVAILABLE_STATUSES = ["no_versions", "no_matching_version"];
 
 // In --json mode stdout carries only our own JSON lines, so child processes
 // write to stderr instead of inheriting stdout.
@@ -207,6 +213,10 @@ function unavailableMods(updateInfo) {
   return updateInfo.results.filter((m) =>
     UNAVAILABLE_STATUSES.includes(m.status),
   );
+}
+
+function uncheckedMods(updateInfo) {
+  return updateInfo.results.filter((m) => m.status === "error");
 }
 
 // ── Backup ────────────────────────────────────────────────────────────────
@@ -456,9 +466,9 @@ async function updateFabric(versionId, serverPath) {
 
 /**
  * Update every mod for `version`. Resolves with the mods that could not be
- * updated (S-014): update-mods carries on past a failed download or a hash
- * mismatch and exits 0, so its summary is the only place that says a mod is
- * still on its old build.
+ * updated: update-mods carries on past a failed download or a hash mismatch and
+ * then exits non-zero, with a summary that names them. Only a run without that
+ * summary has failed as a whole.
  */
 function runModUpdate(version) {
   return new Promise((resolve, reject) => {
@@ -472,16 +482,17 @@ function runModUpdate(version) {
     });
     child.on("error", reject);
     child.on("close", (code) => {
-      if (code !== 0) return reject(new Error("update-mods.js failed"));
       const last = out.trim().split("\n").reverse().find((l) => l.startsWith("{"));
       let summary;
       try {
         summary = JSON.parse(last ?? "");
       } catch {
-        return reject(new Error("update-mods.js gave no summary"));
+        return reject(new Error(code === 0 ? "update-mods.js gave no summary" : "update-mods.js failed"));
       }
-      if (!summary.ok) return reject(new Error(summary.error || "update-mods.js failed"));
-      resolve((summary.failed ?? []).map((f) => ({ slug: String(f.slug), error: String(f.error ?? "") })));
+      if (!Array.isArray(summary.failed)) return reject(new Error(summary.error || "update-mods.js failed"));
+      resolve(
+        summary.failed.map((f) => ({ slug: String(f.slug), error: String(f.error ?? ""), unchecked: f.unchecked === true })),
+      );
     });
   });
 }
@@ -551,6 +562,7 @@ async function planMode({ serverPath, targetVersionArg, emit }) {
       message: m.message ?? null,
     })),
     unavailable: unavailableMods(updateInfo).map((m) => m.slug),
+    unchecked: uncheckedMods(updateInfo).map((m) => m.slug),
   });
 }
 
@@ -581,7 +593,12 @@ async function applyMode({ serverPath, targetVersionArg, emit }) {
       msg: `Could not update: ${modUpdateFailed.map((f) => `${f.slug} (${f.error})`).join(", ")}`,
     });
   }
-  emit({ ok: true, version: versionId, modUpdateFailed: modUpdateFailed.map((f) => f.slug) });
+  emit({
+    ok: true,
+    version: versionId,
+    modUpdateFailed: modUpdateFailed.map((f) => f.slug),
+    modUpdateUnchecked: modUpdateFailed.filter((f) => f.unchecked).map((f) => f.slug),
+  });
 }
 
 /** The interactive flow for a person at a terminal. */
@@ -602,6 +619,7 @@ async function interactiveMode({ vars, serverPath, args }) {
   console.log("\nChecking mod compatibility...");
   const updateInfo = await runCheckUpdatesJSON(versionId);
   const incompatible = unavailableMods(updateInfo);
+  const unchecked = uncheckedMods(updateInfo);
 
   let disableIncompatible = false;
 
@@ -610,12 +628,19 @@ async function interactiveMode({ vars, serverPath, args }) {
     incompatible.forEach((m) =>
       console.log(` - ${m.slug}: ${m.message || m.status}`),
     );
+  }
+  if (unchecked.length > 0) {
+    console.log("\nSome mods could not be checked. They are not disabled:");
+    unchecked.forEach((m) => console.log(` - ${m.slug}: ${m.error}`));
+  }
+  if (incompatible.length > 0 || unchecked.length > 0) {
     const proceed = args.bool("yes") || (await askYesNo("\nUpdate anyway?"));
     if (!proceed) {
       console.log("Aborted.");
       process.exit(0);
     }
     disableIncompatible =
+      incompatible.length > 0 &&
       !args.bool("yes") &&
       !args.bool("keep-incompatible") &&
       (await askYesNo(
@@ -645,14 +670,23 @@ async function interactiveMode({ vars, serverPath, args }) {
     console.log("\nUpdate completed with incompatible mods disabled.");
   } else if (incompatible.length > 0) {
     console.log("\nUpdate completed with incompatible mods retained.");
-  } else {
+  } else if (modUpdateFailed.length === 0) {
     console.log("\nServer fully updated.");
+  }
+
+  const notUpdated = [...new Set(modUpdateFailed.map((f) => f.slug))];
+  if (notUpdated.length > 0) {
+    console.log(
+      `\nServer updated to ${versionId}, but ${notUpdated.length} mod(s) were not updated: ${notUpdated.join(", ")}. Run update-mods.js later to try them again.`,
+    );
   }
 
   sendWebhook(
     vars,
     "update_complete",
-    `Server updated to ${versionId} successfully.`,
+    notUpdated.length > 0
+      ? `Server updated to ${versionId}, but ${notUpdated.length} mod(s) were not updated. Run update-mods.js to try them again.`
+      : `Server updated to ${versionId} successfully.`,
   );
 }
 
@@ -664,6 +698,9 @@ async function main() {
     boolFlags: ["plan", "apply", "json", "yes", "keep-incompatible"],
     positional: ["version"],
   });
+  // Before JSON mode silences stdout, which would swallow the "busy" answer.
+  // Runs straight through when the caller (upgrade-server.js) holds the lock.
+  if (!args.bool("plan")) require("./lib/opLock").guardModOperation();
   JSON_MODE = args.bool("json");
   const jsonMode = createJsonMode(JSON_MODE, {
     captureErrors: true,

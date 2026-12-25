@@ -122,7 +122,8 @@ test(
     inst.stub({ [`${API}/project/sodium`]: { status: 500, json: { description: "boom" } } });
     const res = inst.run("update-mods.js", ["--json"], HELD);
     const out = lastJson(res.stdout);
-    assert.equal(out.ok, true);
+    assert.equal(res.code, 1);
+    assert.equal(out.ok, false);
     assert.deepEqual(out.upToDate, []);
     assert.equal(out.failed.length, 1);
     assert.equal(out.failed[0].slug, "sodium");
