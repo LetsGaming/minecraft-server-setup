@@ -50,6 +50,9 @@ verify_migration() {
     [[ -n "$val" ]] && info "✓ $var = $val" || { err "$var missing in variables.txt"; verify_ok=false; }
   done
 
+  val=$(bash -c "source '$VARS_FILE' && echo \"\$SERVER_PATH\"" 2>/dev/null)
+  [[ -d "$val" ]] && info "✓ the server folder exists" || { err "SERVER_PATH names $val, which is not a folder"; verify_ok=false; }
+
   if ! $verify_ok; then
     echo; err "Verification failed; the previous scripts are put back."
     exit 1

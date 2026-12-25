@@ -72,6 +72,7 @@ confirm_plan() {
       $NEEDS_MANAGER_RETIRE && echo "       retire the bundled web interface (stop/disable/remove its unit,"
       $NEEDS_MANAGER_RETIRE && echo "              rename its deployment to *.retired — nothing is deleted)"
       $NEEDS_INSTANCE_MOVE && echo "     Updates SERVER_PATH in variables.txt and patches systemd unit files"
+      $NEEDS_INSTANCE_REPAIR && echo "     Finishes an interrupted move: updates SERVER_PATH in variables.txt and patches systemd unit files"
     fi
     if $NEEDS_INSTANCE_UPDATE; then
       echo "  4. Replace per-instance script files"

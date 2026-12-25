@@ -43,6 +43,44 @@ test_loading_a_module_runs_nothing() {
   done
 }
 
+# The layout step, run the way migrate.sh runs it, against a scratch install.
+run_structure_step() { # base-dir
+  bash -c "
+    set -eu
+    source '$ROOT/migrate-lib/ui.sh'
+    source '$ROOT/migrate-lib/structure.sh'
+    BASE_DIR='$1'; INSTANCE_NAME=inst; DRY_RUN=false
+    VARS_FILE='$1/scripts/inst/common/variables.txt'
+    source \"\$VARS_FILE\"
+    detect_structure
+    apply_structural_migration
+    echo \"SERVER_PATH_NOW=\$SERVER_PATH\"
+  " 2>&1
+}
+
+test_an_interrupted_instance_move_is_finished_on_the_next_run() {
+  TMP="$(mktemp -d "${TMPDIR:-/tmp}/mcsetup-modules.XXXXXX")"
+  mkdir -p "$TMP/instances/inst" "$TMP/scripts/inst/common" "$TMP/services/api-server"
+  echo "SERVER_PATH=\"$TMP/inst\"" > "$TMP/scripts/inst/common/variables.txt"
+  printf '{"instances":{"inst":{"serverPath":"%s"}}}\n' "$TMP/inst" > "$TMP/services/api-server/api-server-config.json"
+  local out
+  out="$(run_structure_step "$TMP")"
+  assert_contains "$out" "SERVER_PATH_NOW=$TMP/instances/inst" "the rest of the run sees the new path"
+  assert_contains "$(cat "$TMP/scripts/inst/common/variables.txt")" "SERVER_PATH=\"$TMP/instances/inst\"" "variables.txt names the new folder"
+  assert_contains "$(cat "$TMP/services/api-server/api-server-config.json")" "$TMP/instances/inst" "the wrapper config names the new folder"
+  cleanup
+}
+
+test_a_complete_layout_is_left_alone() {
+  TMP="$(mktemp -d "${TMPDIR:-/tmp}/mcsetup-modules.XXXXXX")"
+  mkdir -p "$TMP/instances/inst" "$TMP/scripts/inst/common"
+  echo "SERVER_PATH=\"$TMP/instances/inst\"" > "$TMP/scripts/inst/common/variables.txt"
+  local out
+  out="$(run_structure_step "$TMP")"
+  assert_contains "$out" "nothing to move" "nothing is done"
+  cleanup
+}
+
 test_help_works_from_a_copy() {
   TMP="$(mktemp -d "${TMPDIR:-/tmp}/mcsetup-modules.XXXXXX")"
   cp "$ROOT/migrate.sh" "$TMP/"; cp -r "$ROOT/migrate-lib" "$TMP/"

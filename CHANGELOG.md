@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `migrate.sh` finishes an instance folder move that an earlier run was killed in the middle of. Before, the folder was in `instances/` while `variables.txt`, the systemd unit and the API wrapper config still named the old path, a rerun saw nothing to do, and verification passed. Verification now also checks that `SERVER_PATH` is a folder.
 - `main.sh --modpack` no longer fails at "Downloading additional mods" when `src/setup/download/json/modrinth_variables.json` lists no mods, which is how the file ships.
 - `shutdown.sh`, `restart.sh` and `smart_restart.sh` (and `manage.sh stop` and `restart`) no longer stop before they reach the server when the chat warning cannot be sent, for example when RCON fails and no screen session is visible. The warning is skipped with a notice and the stop or restart goes ahead. Run as root, the screen session is now looked up as the server user.
 - Updating a mod whose manifest entry has no recorded file name no longer deletes other mods whose name starts with the same word (updating `sodium` removed `sodium-extra`). When several untracked jars match, the update stops and names them. A recorded file name that is not a plain file name is refused before anything is deleted.
