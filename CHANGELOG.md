@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `axios` 1.23.0 and `semver` 7.8.6 in both lockfiles. This clears three advisories that `npm audit` reported; none of them was reachable from this suite's code.
+- CI runs `npm audit --omit=dev` for both package folders with the tests.
+
 ### Fixed
 
 - A server that gave up after a crash loop no longer waits for a key press when it runs as a systemd service. The unit stayed "active" with no server running, so the start limit and status checks saw nothing wrong. Existing installs get the corrected `start.sh` through the `instance_start_script` migration of `migrate.sh`.

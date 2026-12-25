@@ -32,6 +32,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Known advisories in the dependencies
+        run: npm audit --omit=dev && (cd src/scripts/update && npm audit --omit=dev)
+
       - name: Shell and node tests
         run: bash tests/shell/run.sh
 
