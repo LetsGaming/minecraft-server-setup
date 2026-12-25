@@ -233,7 +233,7 @@ test(
     const res = spawnSync(
       process.execPath,
       [path.join(dir, "src", "setup", "download", "download_mods.js"), "--mcVersion=1.21.5", "--modLoader=fabric"],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--require ${STUB.split(path.sep).join("/")}`, AXIOS_STUB_FILE: path.join(dir, "stub.json") } },
     );
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(res.stdout, /Nothing to download/);
