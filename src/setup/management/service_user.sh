@@ -304,6 +304,18 @@ su_install_sudoers() {
   su_say "Installed $file."
 }
 
+# su_require_owned <setting> <path> <uid>: this script grants access to the path
+# as root and the server user writes the setting, so the folder it names (or,
+# when it does not exist yet, the closest parent that does) must be that user's
+# own. Symlinks count by their target.
+su_require_owned() {
+  local setting="$1" path="$2" uid="$3" at
+  at="$path"
+  while [[ ! -e "$at" && "$at" != / && "$at" != . ]]; do at="$(dirname "$at")"; done
+  [[ "$(stat -L -c %u -- "$at")" == "$uid" ]] ||
+    su_die "$setting in variables.txt is $path, and $at does not belong to the server user '$SU_OWNER'. Correct $setting or the folder's owner, then run this again." 1
+}
+
 su_main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -344,6 +356,8 @@ su_main() {
   [[ -n "$backups_dir" && "$backups_dir" != none ]] || su_die "variables.txt lacks BACKUPS_PATH." 1
   su_safe_path "$backups_dir" || su_die "The backups path has characters sudoers cannot take literally." 2
   SU_BACKUPS_DIR="$backups_dir"
+  su_require_owned SERVER_PATH "$server_dir" "$owner_uid"
+  su_require_owned BACKUPS_PATH "$backups_dir" "$owner_uid"
 
   SU_BASH_PATH="$(su_resolve_tool bash "$SU_BASH_PATH")"
   SU_NODE_PATH="$(su_resolve_tool node "$SU_NODE_PATH")"

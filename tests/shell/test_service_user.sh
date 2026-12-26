@@ -121,6 +121,30 @@ test_a_server_user_that_does_not_own_the_scripts_folder_is_refused() {
   assert_contains "$OUT" "does not exist" "the message says why"
 }
 
+# /etc stands for any folder the server user does not own.
+test_a_data_folder_the_server_user_does_not_own_is_refused() {
+  setup
+  local key
+  for key in SERVER_PATH BACKUPS_PATH; do
+    cp "$T/scripts/common/variables.txt" "$T/variables.saved"
+    sed -i "s|^$key=.*|$key=\"/etc\"|" "$T/scripts/common/variables.txt"
+    refused_run
+    assert_rc 1 "$RC" "$key=/etc is refused"
+    assert_not_contains "$OUT" "setfacl" "$key: nothing is granted"
+    assert_contains "$OUT" "$key" "$key: names the setting"
+    cp "$T/variables.saved" "$T/scripts/common/variables.txt"
+  done
+}
+
+test_a_symlink_to_a_foreign_folder_does_not_pass_as_a_data_folder() {
+  setup
+  ln -s /etc "$T/linked"
+  sed -i "s|^BACKUPS_PATH=.*|BACKUPS_PATH=\"$T/linked\"|" "$T/scripts/common/variables.txt"
+  refused_run
+  assert_rc 1 "$RC" "the link's target is what counts"
+  assert_not_contains "$OUT" "setfacl" "nothing is granted"
+}
+
 test_a_path_sudoers_cannot_take_literally_is_refused() {
   setup
   mkdir -p "$T/with space/common"

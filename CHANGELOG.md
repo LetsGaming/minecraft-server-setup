@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The API wrapper's user setup (`service_user.sh`, run as root) stops when `SERVER_PATH` or `BACKUPS_PATH` in `variables.txt` names a folder that does not belong to the server user. The server user can edit that file, so it could have made the script grant access to any folder, such as `/etc`.
 - On a host without systemd no scheduled restart job is created: it could only warn players and then fail to restart the server.
 - A vanilla server set up by this suite can be updated again. It records no mod loader, and the update check refused exactly that, so `update-server.js --plan` and `upgrade.sh` failed.
 - Debian and Ubuntu hosts without a running systemd (containers, WSL) can be set up again: backups run from cron, no service is created, and setup lists what does not work there.
