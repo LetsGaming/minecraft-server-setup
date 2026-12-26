@@ -5,10 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-26
+
+Items marked **BREAKING** change behaviour that scripts, cron jobs or the API wrapper may rely on.
+
+To upgrade an existing install: run `bash migrate.sh <target>/scripts/<instance>` from the new checkout. On a mirror source or target also run `bash mirror.sh setup source|target --instance <name>` again. If the API wrapper runs as its own user, run `src/setup/management/service_user.sh` again, as the report of `migrate.sh` says.
+
 ### Changed
 
 - `docs/configuration.md` now lists every `variables.json` key with its type, allowed values, default and meaning; validation and the files setup writes are unchanged.
-- Status output has one format, `[INFO]`, `[OK]`, `[WARN]` and `[ERROR]`, and warnings and errors now go to stderr; a cron line or script of your own that reads only stdout no longer sees them.
+- **BREAKING:** Status output has one format, `[INFO]`, `[OK]`, `[WARN]` and `[ERROR]`, and warnings and errors now go to stderr; a cron line or script of your own that reads only stdout no longer sees them.
 - `axios` 1.23.0 and `semver` 7.8.6 in both lockfiles. This clears three advisories that `npm audit` reported; none of them was reachable from this suite's code.
 - CI runs `npm audit --omit=dev` for both package folders with the tests.
 
@@ -17,23 +23,23 @@ All notable changes to this project are documented here. The format follows
 - While an old `jars/` folder exists, backup cleanup lists each unchanged archive once instead of decompressing all of them every day.
 - The mirror's root helper runs from a root-owned copy in `/usr/local/lib/mc-mirror` and refuses a symlinked export folder. Before, root ran a script from a folder the server user could change. On an existing install, run `mirror.sh setup source|target` again from the checkout.
 - Extra backup excludes such as `/dynmap` or `/bluemap/` work in reflink staging too, and wildcard patterns are no longer expanded against the current folder. Backups spend less disk work on permission checks.
-- `restart.sh` and `shutdown.sh` stop with a usage line on an unknown argument, and `--help` no longer restarts or stops the server. `manage.sh status` shows the number of players instead of their names and agrees with `status.sh` on whether a server runs.
+- **BREAKING:** `restart.sh` and `shutdown.sh` stop with a usage line on an unknown argument, and `--help` no longer restarts or stops the server. `manage.sh status` shows the number of players instead of their names and agrees with `status.sh` on whether a server runs.
 - Starting a server whose service failed after a crash loop works again, and a failed start shows the real cause. Chunk pregeneration counts players who were already online, and chat can no longer fake a join or leave. Warning notifications are no longer green.
 - `service_user.sh` resolves the server and backup folders before it checks them, refuses paths with `.` or `..`, and makes the access grants inside them as the server user, so a folder swapped for a link during the run cannot widen access.
 - The API wrapper's user setup (`service_user.sh`, run as root) stops when `SERVER_PATH` or `BACKUPS_PATH` in `variables.txt` names a folder that does not belong to the server user. The server user can edit that file, so it could have made the script grant access to any folder, such as `/etc`.
 - On a host without systemd no scheduled restart job is created: it could only warn players and then fail to restart the server.
 - A vanilla server set up by this suite can be updated again. It records no mod loader, and the update check refused exactly that, so `update-server.js --plan` and `upgrade.sh` failed.
 - Debian and Ubuntu hosts without a running systemd (containers, WSL) can be set up again: backups run from cron, no service is created, and setup lists what does not work there.
-- Setup no longer starts the server when the EULA is not accepted; it says how to accept it and how to start afterwards. Ctrl+C rolls back once. `--help` works without sudo and lists the options in a fixed order. The wizard checks disk space and an existing configuration before it installs packages.
+- **BREAKING:** Setup no longer starts the server when the EULA is not accepted; it says how to accept it and how to start afterwards. Ctrl+C rolls back once. `--help` works without sudo and lists the options in a fixed order. The wizard checks disk space and an existing configuration before it installs packages.
 - An upgrade that is interrupted or crashes ends with a result line that says whether the server is stopped and which backup to restore. World files that unpack to more than 64 MiB are reported as unreadable.
 - A server update stops with a clear message for a server type it cannot install (Forge, NeoForge) instead of installing the vanilla server over it, and a Fabric server pack is updated as Fabric.
 - Adding a mod installs the dependencies of its dependencies too, and a dependency that cannot be installed fails the command and names the chain.
 - An instance named like a system service (for example `cron`) can no longer replace that service's unit; setup refuses the name. The API wrapper's user setup stops when `variables.txt` names root, or an account that does not own the scripts, as the server user.
-- A CurseForge server pack with no published SHA-1 checksum is refused. Set `MC_MODPACK_ALLOW_UNVERIFIED=1` to install it anyway.
+- **BREAKING:** A CurseForge server pack with no published SHA-1 checksum is refused. Set `MC_MODPACK_ALLOW_UNVERIFIED=1` to install it anyway.
 - Setup downloads can no longer hang forever: every call to a download service gives up after 15 seconds, names the service and says to check the connection and run setup again.
 - `migrate.sh --help` lists every server migration (the cron-to-timers one was missing). `migrate.sh` honours `NO_COLOR` and `TERM=dumb`, writes errors to stderr, and says to pass `--y` when it cannot ask for confirmation.
 - `mirror.sh` uses the same rules as the nightly jobs: `doctor` looks for the plots in the world named by `level-name` and honours `MIRROR_MAX_SNAPSHOT_AGE_H`, setup also reports `buildlimit` mods, and `prepare` refuses a world name the pull could not use.
-- A mistyped option to `mirror.sh` (for example `--dryrun` on `uninstall`) was silently ignored and the command ran for real. It now stops with exit 64 and names the option.
+- **BREAKING:** A mistyped option to `mirror.sh` (for example `--dryrun` on `uninstall`) was silently ignored and the command ran for real. It now stops with exit 64 and names the option.
 - A hand-run `mirror.sh prepare` respects `MIRROR.PERMISSIONS: false`: setup writes the setting to `variables.txt` as `MIRROR_PERMISSIONS`. An existing install gets the line the next time setup writes that file.
 - An interrupted or rejected mirror sync no longer starts the server on a half-restored world and no longer moves folders under a server that did not stop. Each recovery uses its own folder; when a move fails the journal is kept, the server stays stopped and the message names the recover command. The export keeps the "saving is off" marker when a running server does not answer.
 - After a failed stop, a later mirror sync no longer starts a server that you stopped on purpose.
@@ -41,17 +47,17 @@ All notable changes to this project are documented here. The format follows
 - A text seed for a creative mirror target is refused before anything is installed (the seed must be a whole number, as `mirror.sh prepare` requires), and the Guided setup asks for the survival world's seed when the role is target.
 - A creative mirror target created by `main.sh` respects `"SYNC_MODS": false` in the `MIRROR` block of `variables.json`. Before, setup always switched the mod sync on, so the survival server's mods ran on the creative server against the setting.
 - A modpack setup unpacks the server pack before it writes your settings. A pack that ships its own `server.properties` or `variables.txt` no longer replaces your port, whitelist, RCON and Java memory settings.
-- `BACKUPS.BACKUPS_PATH` in `variables.json` must be `"none"` or a path that starts with `/`. A missing key was written as the folder name `undefined`, and a relative path depended on where a job happened to run. Setup now stops with a message that says what to write.
+- **BREAKING:** `BACKUPS.BACKUPS_PATH` in `variables.json` must be `"none"` or a path that starts with `/`. A missing key was written as the folder name `undefined`, and a relative path depended on where a job happened to run. Setup now stops with a message that says what to write.
 - `main.sh --y --api-server` with an existing `variables.json` no longer stops silently with exit code 1 before setup starts.
 - Without RCON, the wait for a started server reads a new `latest.log` from its beginning. When the new log had already grown past the size of the old one, the "Done" line could be missed and a server that was up was reported as not started.
 - Applying a chunk prune reads each affected region once for its safety check instead of twice, which shortens the time the server stays stopped. A region whose fresh cache entry could not be written is still read directly.
 - `migrate.sh` keeps the CurseForge API key file (`common/curseforge.txt`). It was deleted on every migration, and its presence alone made an up-to-date install look as if it needed migrating.
 - `migrate.sh --dry-run` no longer checks files it did not write or prints "Migration complete!". It ends by saying that nothing was changed and how to apply.
-- A restart or rollback after which the server does not come back is reported as failed (exit code, `server_start_failed` notification, and the commands to check the unit), also with RCON. Before, the success notification was sent first. `smart_restart.sh` now restarts a running server that stopped answering RCON instead of treating it as stopped.
+- **BREAKING:** A restart or rollback after which the server does not come back is reported as failed (exit code, `server_start_failed` notification, and the commands to check the unit), also with RCON. Before, the success notification was sent first. `smart_restart.sh` now restarts a running server that stopped answering RCON instead of treating it as stopped.
 - Rollback checks free disk space before it unpacks anything or stops the server, and stops with exit `73` and a clear message, as restore already did.
 - Backups run during maintenance mode. Before, `maintenance.sh` held the operation lock for the whole window and every backup was skipped until you left it. The lock is now held only around the two restarts; when another operation runs as maintenance ends, the script waits for it and says so.
 - `update-server.js` takes the instance operation lock before it replaces the server jar (interactive and `--apply`), so it no longer runs beside a backup, restore or upgrade. `--plan` takes no lock.
-- When some mods fail to update, `update-mods.js` exits with an error and `ok: false` (the summary with `updated`, `upToDate` and `failed` is unchanged), and `update-server.js` says how many mods were left behind on screen and in the webhook instead of "Server fully updated".
+- **BREAKING:** When some mods fail to update, `update-mods.js` exits with an error and `ok: false` (the summary with `updated`, `upToDate` and `failed` is unchanged), and `update-server.js` says how many mods were left behind on screen and in the webhook instead of "Server fully updated".
 - A Modrinth timeout or rate limit during an update check is retried three times. A mod that still cannot be checked is reported as "could not be checked" and is never disabled; before, it was treated like a mod with no build for the new version.
 - A server that gave up after a crash loop no longer waits for a key press when it runs as a systemd service. The unit stayed "active" with no server running, so the start limit and status checks saw nothing wrong. Existing installs get the corrected `start.sh` through the `instance_start_script` migration of `migrate.sh`.
 - A mirror pull with mod sync copies the data folders inside `mods/` (for example LuckPerms groups and users) after the creative server has stopped, not before. Changes made during the warning countdown were lost, and a file copied in the middle of a write could be damaged.
