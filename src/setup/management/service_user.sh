@@ -69,6 +69,29 @@ su_valid_name() { [[ "$1" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; }
 # colon, equals, backslash or wildcard.
 su_safe_path() { [[ "$1" =~ ^/[A-Za-z0-9._/+-]+$ ]]; }
 
+# No "." or ".." component: the owner check and the grants must read one path the same way.
+su_plain_path() { [[ "/$1/" != */./* && "/$1/" != */../* ]]; }
+
+# Runs a change inside the server user's own folders as that user. The server
+# user can swap a folder for a link while this script runs; as the owner,
+# setfacl cannot grant access to anything that is not theirs anyway.
+su_run_owner() {
+  if [[ "$(id -u)" == 0 && "$SU_OWNER" != root ]]; then
+    su_run runuser -u "$SU_OWNER" -- "$@"
+  else
+    su_run "$@"
+  fi
+}
+
+# su_grant <target> <command...>: a failed grant is reported and counted, not fatal.
+su_grant() {
+  local target="$1"
+  shift
+  su_run_owner "$@" && return 0
+  su_say "Could not set access on $target. Check that everything in it belongs to $SU_OWNER, then run this again."
+  SU_REFUSED=$((SU_REFUSED + 1))
+}
+
 su_resolve_tool() { # name override -> absolute path
   local found="$2"
   [[ -n "$found" ]] || found="$(command -v "$1" 2> /dev/null || true)"
@@ -191,10 +214,10 @@ su_acl() {
     return 0
   fi
   if [[ "$recursive" == yes ]]; then
-    su_run setfacl -R -P -m "u:$SU_USER:$perm" "$target"
-    [[ -d "$target" ]] && su_run setfacl -R -P -d -m "u:$SU_USER:$perm" "$target"
+    su_grant "$target" setfacl -R -P -m "u:$SU_USER:$perm" "$target"
+    [[ -d "$target" ]] && su_grant "$target" setfacl -R -P -d -m "u:$SU_USER:$perm" "$target"
   else
-    su_run setfacl -P -m "u:$SU_USER:$perm" "$target"
+    su_grant "$target" setfacl -P -m "u:$SU_USER:$perm" "$target"
   fi
   return 0
 }
@@ -248,8 +271,8 @@ su_apply_acls() {
   if [[ -n "$backups_dir" && "$backups_dir" != none ]]; then
     su_acl r yes "$backups_dir" "$backups_dir"
     # Deleting an archive needs write on the folder that holds it, not on the file.
-    su_run find "$backups_dir" -type d -exec setfacl -P -m "u:$SU_USER:rwx" {} +
-    su_run setfacl -P -d -m "u:$SU_USER:rwx" "$backups_dir"
+    su_grant "$backups_dir" find "$backups_dir" -type d -exec setfacl -P -m "u:$SU_USER:rwx" {} +
+    su_grant "$backups_dir" setfacl -P -d -m "u:$SU_USER:rwx" "$backups_dir"
   fi
 }
 
@@ -310,7 +333,8 @@ su_install_sudoers() {
 # own. Symlinks count by their target.
 su_require_owned() {
   local setting="$1" path="$2" uid="$3" at
-  at="$path"
+  su_plain_path "$path" || su_die "$setting in variables.txt must not contain . or .. parts: $path" 2
+  at="$(realpath -m -- "$path")"
   while [[ ! -e "$at" && "$at" != / && "$at" != . ]]; do at="$(dirname "$at")"; done
   [[ "$(stat -L -c %u -- "$at")" == "$uid" ]] ||
     su_die "$setting in variables.txt is $path, and $at does not belong to the server user '$SU_OWNER'. Correct $setting or the folder's owner, then run this again." 1
@@ -380,6 +404,11 @@ su_main() {
   api_dir="$base/services/api-server"
   SU_LEVEL="$(sed -n 's/^level-name=//p' "$server_dir/server.properties" 2> /dev/null | head -n 1 | tr -d '\r')"
   SU_LEVEL="${SU_LEVEL:-world}"
+
+  # The grants use the resolved folders, the ones whose owner was checked. The
+  # sudoers rules keep the configured path, which is what the wrapper passes.
+  server_dir="$(realpath -m -- "$server_dir")"
+  backups_dir="$(realpath -m -- "$backups_dir")"
 
   su_ensure_user
   su_apply_acls "$server_dir" "$backups_dir" "$SU_SCRIPTS_DIR" "$api_dir" "$base"

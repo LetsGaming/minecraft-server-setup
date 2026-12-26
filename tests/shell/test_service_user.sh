@@ -145,6 +145,28 @@ test_a_symlink_to_a_foreign_folder_does_not_pass_as_a_data_folder() {
   assert_not_contains "$OUT" "setfacl" "nothing is granted"
 }
 
+test_a_data_path_with_dot_components_is_refused() {
+  setup
+  sed -i "s|^BACKUPS_PATH=.*|BACKUPS_PATH=\"$T/backups/not-there/../../elsewhere\"|" "$T/scripts/common/variables.txt"
+  refused_run
+  assert_rc 2 "$RC" "a path with .. is refused"
+  assert_not_contains "$OUT" "setfacl" "nothing is granted"
+}
+
+test_grants_inside_the_data_folders_are_made_as_the_server_user() {
+  setup
+  local sudo_bin
+  sudo_bin="$(PATH="${PATH#"$T/bin:"}" command -v sudo || true)"
+  if [[ -z "$sudo_bin" ]] || ! "$sudo_bin" -n true 2> /dev/null; then
+    skip "grants as the server user" "needs passwordless sudo to run the dry run as root"
+    return
+  fi
+  local out
+  out="$("$sudo_bin" -n bash "$SU" --scripts-dir "$T/scripts" --user mcapi-test-zz "${TOOLS[@]}" --dry-run 2>&1)"
+  assert_contains "$out" "runuser -u $ME -- setfacl -R -P -m u:mcapi-test-zz:rX $T/server" "the server folder grant runs as its owner"
+  assert_contains "$out" "runuser -u $ME -- find $T/backups -type d" "the backups grant runs as its owner"
+}
+
 test_a_path_sudoers_cannot_take_literally_is_refused() {
   setup
   mkdir -p "$T/with space/common"
