@@ -25,7 +25,7 @@ shopt -s dotglob nullglob
 for entry in "$SOURCE_DIR"/*; do
   name="$(basename "$entry")"
   [ "$name" = "api-server" ] && continue  # leftover submodule checkout
-  cp -r "$entry" "$SCRIPTS_DIR/"
+  cp -R "$entry" "$SCRIPTS_DIR/"
 done
 shopt -u dotglob nullglob
 

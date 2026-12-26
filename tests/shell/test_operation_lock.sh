@@ -66,7 +66,7 @@ test_mkdir_lock_of_a_dead_holder_is_taken_over() {
 # The server update against a lock somebody else holds. No request is answered,
 # so a run that gets past the lock fails on its first download instead.
 run_server_update() { # args... -> sets RC, OUT
-  cp -r "$SCRIPTS_SRC/update" "$T/scripts/"
+  cp -R "$SCRIPTS_SRC/update" "$T/scripts/"
   echo '{"gameVersion":"1.21.1","modLoader":"vanilla","mods":{}}' > "$T/scripts/common/downloaded_versions.json"
   echo '{}' > "$T/stub.json"
   OUT="$(cd "$T/scripts" && NODE_OPTIONS="--require $SHELL_TEST_DIR/../js/axiosStub.cjs" AXIOS_STUB_FILE="$T/stub.json" \

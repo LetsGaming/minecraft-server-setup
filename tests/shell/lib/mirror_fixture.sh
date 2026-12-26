@@ -34,7 +34,7 @@ mirror_set() { echo "$2=\"$3\"" >> "$1/scripts/common/variables.txt"; }
 mk_instance() {
   local n="$1" role="$2" d="$T/$1"
   mkdir -p "$d/server" "$d/backups" "$d/locks"
-  cp -r "$T/scripts" "$d/scripts"
+  cp -R "$T/scripts" "$d/scripts"
   sed -i -e "s|^SERVER_PATH=.*|SERVER_PATH=\"$d/server\"|" -e "s|^BACKUPS_PATH=.*|BACKUPS_PATH=\"$d/backups\"|" -e "s|^INSTANCE_NAME=.*|INSTANCE_NAME=\"$n\"|" "$d/scripts/common/variables.txt"
   mirror_set "$d" MIRROR_ENABLED true
   mirror_set "$d" MIRROR_ROLE "$role"

@@ -45,7 +45,7 @@ make_fixture() {
   export T
   mkdir -p "$T/scripts" "$T/server/world" "$T/backups" "$T/bin" "$T/state"
 
-  cp -r "$SCRIPTS_SRC/backup" "$SCRIPTS_SRC/common" "$SCRIPTS_SRC/misc" "$T/scripts/"
+  cp -R "$SCRIPTS_SRC/backup" "$SCRIPTS_SRC/common" "$SCRIPTS_SRC/misc" "$T/scripts/"
   cp "$SCRIPTS_SRC"/*.sh "$T/scripts/"
 
   cat > "$T/scripts/common/variables.txt" <<VARS

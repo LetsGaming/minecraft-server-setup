@@ -663,7 +663,12 @@ test_load_chunks_resumes_when_a_player_online_at_start_leaves() {
   start_load_chunks "Alex"
   assert_logged "/chunky pause" "paused for the player already online"
   server_line "Alex left the game"
-  chunks_wait "Alex left"
+  # The command is sent after the script prints its line, so wait for the command.
+  local i
+  for ((i = 0; i < 100; i++)); do
+    grep -qs -- "/chunky continue" "$SHIM_LOG" && break
+    /bin/sleep 0.1
+  done
   stop_load_chunks
   assert_logged "/chunky continue" "resumed once that player left"
 }

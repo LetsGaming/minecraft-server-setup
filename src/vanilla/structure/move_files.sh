@@ -21,7 +21,7 @@ mkdir -p "$INSTANCE_DIR"
 if [ -d "$TMP_DIR" ]; then
   shopt -s dotglob nullglob
   for entry in "$TMP_DIR"/*; do
-    cp -r "$entry" "$INSTANCE_DIR/"
+    cp -R "$entry" "$INSTANCE_DIR/"
     rm -rf "$entry"
   done
   shopt -u dotglob nullglob

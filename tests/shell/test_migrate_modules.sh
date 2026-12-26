@@ -83,7 +83,7 @@ test_a_complete_layout_is_left_alone() {
 
 test_help_works_from_a_copy() {
   TMP="$(mktemp -d "${TMPDIR:-/tmp}/mcsetup-modules.XXXXXX")"
-  cp "$ROOT/migrate.sh" "$TMP/"; cp -r "$ROOT/migrate-lib" "$TMP/"
+  cp "$ROOT/migrate.sh" "$TMP/"; cp -R "$ROOT/migrate-lib" "$TMP/"
   local out rc
   out="$(bash "$TMP/migrate.sh" --help 2>&1)"; rc=$?
   assert_rc 0 "$rc" "--help succeeds"

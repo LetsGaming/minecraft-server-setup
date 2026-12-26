@@ -408,7 +408,7 @@ test_failing_config_write_leaves_no_half_config() {
 main_setup() {
   setup
   cp "$REPO/main.sh" "$T/repo/"
-  cp -r "$REPO/src/." "$T/repo/src/"
+  cp -R "$REPO/src/." "$T/repo/src/"
   local tool
   printf '#!/bin/bash\n[ "$1" = -v ] && exit 0\nexec "$@"\n' > "$T/bin/sudo"
   printf '#!/bin/bash\n[ "$1" = update ] && exit 0\nexit 100\n' > "$T/bin/apt"

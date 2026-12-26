@@ -161,7 +161,7 @@ SH
   # point the check at it through the same relative path the real layout has
   mkdir -p "$base/mc/scripts"
   rm -rf "$base/mc/scripts/testinst"
-  cp -r "$T/scripts" "$base/mc/scripts/testinst"
+  cp -R "$T/scripts" "$base/mc/scripts/testinst"
   mkdir -p "$base/mc/mirror"
   cp "$base/mirror/mirror.sh" "$base/mc/mirror/mirror.sh"
   OUT="$(cd "$base/mc/scripts/testinst" && bash "$DOCTOR" 2>&1 < /dev/null)"; RC=$?

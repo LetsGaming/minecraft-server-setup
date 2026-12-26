@@ -9,7 +9,7 @@ setup() {
   trap 'rm -rf "$T"' EXIT
   mkdir -p "$T/repo" "$T/bin" "$T/home"
   cp "$REPO/main.sh" "$REPO/variables.example.json" "$T/repo/"
-  cp -r "$REPO/src" "$T/repo/src"
+  cp -R "$REPO/src" "$T/repo/src"
   export SHIM_LOG="$T/shim.log"; : > "$SHIM_LOG"
   printf '#!/bin/bash\n[ "$1" = -v ] && exit 0\nexec "$@"\n' > "$T/bin/sudo"
   printf '#!/bin/bash\necho "apt $*" >> "$SHIM_LOG"\n[ "$1" = update ] && exit 0\nexit 100\n' > "$T/bin/apt"

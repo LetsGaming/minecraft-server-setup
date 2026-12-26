@@ -231,7 +231,7 @@ stage_mods() {
   IFS='|' read -ra alts <<< "$MIRROR_KEEP_MODS"
   for alt in "${alts[@]}"; do
     [[ -n "$alt" ]] || continue
-    if find "$dest" -maxdepth 1 -name '*.jar' -printf '%f\n' | grep -qiE -- "$alt"; then continue; fi
+    if grep -qiE -- "$alt" <<< "$(find "$dest" -maxdepth 1 -name '*.jar' -printf '%f\n')"; then continue; fi
     for jar in "$SERVER_DIR/mods"/*.jar; do
       [[ -f "$jar" ]] || continue
       if grep -qiE -- "$alt" <<< "$(basename "$jar")"; then cp -a --reflink=auto -- "$jar" "$dest/"; fi
