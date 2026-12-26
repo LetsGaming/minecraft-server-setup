@@ -43,7 +43,11 @@ bk_probe_priority
 
 BACKUP_BASE="$BACKUPS_PATH"
 # Sidecars written here vouch for archives, so the folder must be ours alone.
+# The same holds for the cached jar references, which decide what may be deleted.
+JAR_CACHE_DIR="$BACKUP_BASE/.meta/jarrefs"
+JAR_CACHE_TRUSTED=true
 if ! bk_private_dir "$BACKUP_BASE/.meta"; then
+  JAR_CACHE_TRUSTED=false
   bk_log WARN "The sidecar folder $BACKUP_BASE/.meta is not private to this user; no sidecars are written by this run"
   bk_archive_write_sidecar() { return 1; }
 fi
@@ -59,7 +63,7 @@ LEGACY_CHECKS_LEFT=$LEGACY_CHECKS_PER_RUN
 # whole run (set -e) or hide the rest of the cleanup.
 remove_file() {
   if rm -v -- "$1"; then
-    rm -f -- "$(bk_archive_sidecar_path "$1")" 2>/dev/null || true
+    rm -f -- "$(bk_archive_sidecar_path "$1")" "$(jar_cache_file "$1")" 2>/dev/null || true
     return 0
   fi
   bk_log WARN "could not delete $1"
@@ -242,14 +246,66 @@ delete_old_hourly_backups() {
   delete_surplus "$dir" "$max" "hourly"
 }
 
+# jar_cache_file <archive>: where its jar references are cached.
+jar_cache_file() { echo "$JAR_CACHE_DIR/${1#"$BACKUP_BASE"/}.refs"; }
+
+# A cache entry is a header naming the archive's size, mtime and path, one jar
+# name per line and a checksum of all of that. Anything else counts as no entry.
+# jar_cache_read <entry> <header>: prints the names.
+jar_cache_read() {
+  local -a lines=()
+  local count sum
+  [[ -f "$1" ]] || return 1
+  mapfile -t lines 2>/dev/null < "$1" || return 1
+  count=${#lines[@]}
+  (( count >= 2 )) && [[ "${lines[0]}" == "$2" ]] || return 1
+  sum="$(printf '%s\n' "${lines[@]:0:count-1}" | sha256sum)" || return 1
+  [[ "${lines[count-1]}" == "sha256 ${sum%% *}" ]] || return 1
+  (( count == 2 )) || printf '%s\n' "${lines[@]:1:count-2}"
+}
+
+# jar_cache_write <entry> <header> <names>
+jar_cache_write() {
+  local entry="$1" body="$2" sum
+  [[ -z "$3" ]] || body+=$'\n'"$3"
+  sum="$(printf '%s\n' "$body" | sha256sum)" || return 1
+  (
+    umask 077
+    mkdir -p -- "${entry%/*}" && tmp="$(mktemp "$entry.XXXXXX")" || exit 1
+    printf '%s\nsha256 %s\n' "$body" "${sum%% *}" > "$tmp" && mv -f -- "$tmp" "$entry" || { rm -f -- "$tmp"; exit 1; }
+  ) 2>/dev/null
+}
+
+# jar_references <archive>: the file names its symlinks point at, from the cache
+# while the archive's name, size and mtime are unchanged, else by listing it.
+# Fails when the archive cannot be listed.
+jar_references() {
+  local archive="$1" entry header names
+  entry="$(jar_cache_file "$archive")"
+  header="$(stat -c 'jarrefs %s %.Y' -- "$archive")" || return 1
+  header+=" ${archive#"$BACKUP_BASE"/}"
+  if $JAR_CACHE_TRUSTED && jar_cache_read "$entry" "$header"; then
+    return 0
+  fi
+  if [[ "$archive" == *.tar.zst ]]; then
+    names="$(set -o pipefail; bk_nice zstd -dc "$archive" 2>/dev/null | bk_nice tar -tvf - 2>/dev/null | sed -n 's/.* -> //p' | sed 's|.*/||')" || return 1
+  else
+    names="$(set -o pipefail; bk_nice tar -tvzf "$archive" 2>/dev/null | sed -n 's/.* -> //p' | sed 's|.*/||')" || return 1
+  fi
+  if $JAR_CACHE_TRUSTED && ! jar_cache_write "$entry" "$header" "$names"; then
+    bk_log WARN "could not cache the jar list of $archive" >&2
+  fi
+  printf '%s\n' "$names"
+}
+
 # Archives made before backup.sh kept real jars symlink into jars/, so a jar
 # there is only garbage once no remaining archive links to it. Every archive
 # folder counts, general and custom ones included (S-002). Any archive that
 # cannot be listed aborts the pruning: an unreadable archive might be the one
 # that references the jar. Jars younger than a day are kept so a backup that
 # has stored a jar but not yet finished its archive is safe.
-# Listing every archive means decompressing every one of them, so it happens
-# only when a jar is old enough to be a candidate, and at most once a day.
+# Listing an archive means decompressing it, so that happens only when a jar is
+# old enough to be a candidate, at most once a day, and once per archive content.
 prune_orphan_jars() {
   local jar_dir="$BACKUP_BASE/jars"
   [[ -d "$jar_dir" ]] || return 0
@@ -258,7 +314,7 @@ prune_orphan_jars() {
   mapfile -t candidates < <(find "$jar_dir" -maxdepth 1 -type f -name '*.jar' -mmin +1440 2>/dev/null)
   if (( ${#candidates[@]} == 0 )); then
     if [[ -z "$(ls -A "$jar_dir" 2>/dev/null)" ]]; then
-      rmdir -- "$jar_dir" 2>/dev/null && log "Removed the empty legacy jars/ folder."
+      rmdir -- "$jar_dir" 2>/dev/null && rm -rf -- "$JAR_CACHE_DIR" && log "Removed the empty legacy jars/ folder."
     fi
     return 0
   fi
@@ -271,23 +327,14 @@ prune_orphan_jars() {
 
   log "Checking for orphaned jars in: $jar_dir"
   declare -A referenced=()
-  local archive target
+  local archive target targets
   [[ -d "$BACKUP_BASE/archives" ]] && {
     while IFS= read -r archive; do
       [[ -n "$archive" ]] || continue
-      local tmp_list
-      tmp_list="$(mktemp "${TMPDIR:-/tmp}/jarscan.XXXXXX")"
-      if [[ "$archive" == *.tar.zst ]]; then
-        ( set -o pipefail; bk_nice zstd -dc "$archive" 2>/dev/null | bk_nice tar -tvf - 2>/dev/null | sed -n 's/.* -> //p' > "$tmp_list" ) \
-          || { rm -f -- "$tmp_list"; bk_log WARN "cannot list $archive; skipping jar pruning."; return 0; }
-      else
-        ( set -o pipefail; bk_nice tar -tvzf "$archive" 2>/dev/null | sed -n 's/.* -> //p' > "$tmp_list" ) \
-          || { rm -f -- "$tmp_list"; bk_log WARN "cannot list $archive; skipping jar pruning."; return 0; }
-      fi
+      targets="$(jar_references "$archive")" || { bk_log WARN "cannot list $archive; skipping jar pruning."; return 0; }
       while IFS= read -r target; do
-        [[ -n "$target" ]] && referenced["${target##*/}"]=1
-      done < "$tmp_list"
-      rm -f -- "$tmp_list"
+        [[ -n "$target" ]] && referenced["$target"]=1
+      done <<< "$targets"
     done < <(find "$BACKUP_BASE/archives" -type f \( -name 'minecraft_backup_*.tar.zst' -o -name 'minecraft_backup_*.tar.gz' \) 2>/dev/null)
   }
 
@@ -300,7 +347,7 @@ prune_orphan_jars() {
   log "Removed $removed orphaned jar(s)."
   bk_state_flag_touch "jarscan_$today"
   if [[ -z "$(ls -A "$jar_dir" 2>/dev/null)" ]]; then
-    rmdir -- "$jar_dir" 2>/dev/null && log "Removed the empty legacy jars/ folder."
+    rmdir -- "$jar_dir" 2>/dev/null && rm -rf -- "$JAR_CACHE_DIR" && log "Removed the empty legacy jars/ folder."
   fi
   return 0
 }

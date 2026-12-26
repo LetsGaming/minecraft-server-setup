@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- While an old `jars/` folder exists, backup cleanup lists each unchanged archive once instead of decompressing all of them every day.
 - The mirror's root helper runs from a root-owned copy in `/usr/local/lib/mc-mirror` and refuses a symlinked export folder. Before, root ran a script from a folder the server user could change. On an existing install, run `mirror.sh setup source|target` again from the checkout.
 - Extra backup excludes such as `/dynmap` or `/bluemap/` work in reflink staging too, and wildcard patterns are no longer expanded against the current folder. Backups spend less disk work on permission checks.
 - `restart.sh` and `shutdown.sh` stop with a usage line on an unknown argument, and `--help` no longer restarts or stops the server. `manage.sh status` shows the number of players instead of their names and agrees with `status.sh` on whether a server runs.

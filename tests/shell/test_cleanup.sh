@@ -122,6 +122,121 @@ test_jar_pruning_is_skipped_when_an_archive_cannot_be_listed() {
   assert_exists "$T/backups/jars/orphan.jar" "no jar is deleted on doubt"
 }
 
+# ── orphan jars: the cached reference lists ──────────────────────────────────
+
+# A daily archive that links to the given jars, stamped with day <day>.
+jar_archive() { # day jar...
+  local day="$1" ext=zst j
+  shift
+  real_tools && ext=gz
+  local -a links=()
+  for j in "$@"; do links+=("$j=../../../jars/$j"); done
+  JAR_ARCHIVE="$T/backups/archives/daily/minecraft_backup_d1.tar.$ext"
+  mkdir -p "$T/backups/archives/daily"
+  node "$HERE/lib/mk_symlink_archive.js" "$JAR_ARCHIVE" "${links[@]}"
+  touch -d "2026-01-$(printf '%02d' "$day") 00:00:00" "$JAR_ARCHIVE"
+  JAR_CACHE="$T/backups/.meta/jarrefs/archives/daily/${JAR_ARCHIVE##*/}.refs"
+}
+
+# The next run of the same day: the once-a-day flag is cleared and a new orphan
+# gives the scan a reason to run.
+scan_again() {
+  rm -rf "$T/backups/.backup_flags"
+  old_jar "$1"
+  : > "$SHIM_LOG"
+  run_script "$CLEANUP"
+}
+
+test_an_unchanged_archive_is_listed_only_once() {
+  setup
+  old_jar kept.jar
+  jar_archive 2 kept.jar
+  run_script "$CLEANUP"
+  assert_logged "tar -tv" "the first scan lists the archive"
+  assert_exists "$JAR_CACHE" "and keeps its reference list in the sidecar folder"
+  scan_again orphan.jar
+  assert_not_logged "tar -tv" "the second scan does not list it again"
+  assert_exists "$T/backups/jars/kept.jar" "the cached reference keeps the jar"
+  assert_missing "$T/backups/jars/orphan.jar" "and orphans are still pruned"
+}
+
+test_a_changed_archive_is_listed_again() {
+  setup
+  old_jar kept.jar
+  jar_archive 2 kept.jar
+  run_script "$CLEANUP"
+  assert_exists "$JAR_CACHE" "cached"
+  old_jar second.jar
+  jar_archive 3 kept.jar second.jar
+  scan_again orphan.jar
+  assert_logged "tar -tv" "a new mtime and size make it list again"
+  assert_exists "$T/backups/jars/second.jar" "the new reference counts"
+}
+
+test_a_damaged_cache_entry_never_costs_a_referenced_jar() {
+  setup
+  old_jar kept.jar
+  old_jar other.jar
+  jar_archive 2 kept.jar other.jar
+  run_script "$CLEANUP"
+  assert_exists "$JAR_CACHE" "cached"
+  sed -i '/^kept\.jar$/d' "$JAR_CACHE"
+  scan_again orphan1.jar
+  assert_exists "$T/backups/jars/kept.jar" "a removed line is noticed"
+  assert_logged "tar -tv" "and the archive is listed again"
+  head -n 2 "$JAR_CACHE" > "$T/short" && cp "$T/short" "$JAR_CACHE"
+  scan_again orphan2.jar
+  assert_exists "$T/backups/jars/kept.jar" "a truncated entry too"
+  assert_exists "$T/backups/jars/other.jar" "both references"
+  : > "$JAR_CACHE"
+  scan_again orphan3.jar
+  assert_exists "$T/backups/jars/other.jar" "and an empty one"
+  assert_missing "$T/backups/jars/orphan3.jar" "real orphans still go"
+}
+
+test_cached_lists_do_not_hide_an_archive_that_cannot_be_listed() {
+  setup
+  old_jar kept.jar
+  jar_archive 2 kept.jar
+  run_script "$CLEANUP"
+  assert_exists "$JAR_CACHE" "cached"
+  echo "not an archive" > "$T/backups/archives/daily/minecraft_backup_d2.tar.zst"
+  scan_again orphan.jar
+  assert_contains "$OUT" "skipping jar pruning" "says why"
+  assert_exists "$T/backups/jars/orphan.jar" "nothing is pruned"
+}
+
+test_cached_lists_are_not_trusted_when_the_sidecar_folder_is_not_private() {
+  setup
+  old_jar kept.jar
+  jar_archive 2 kept.jar
+  run_script "$CLEANUP"
+  assert_exists "$JAR_CACHE" "cached"
+  # .meta reports another owner, as a folder planted by another user would.
+  cat > "$T/bin/stat" <<SH
+#!/bin/bash
+if [[ "\$1" == -c && "\$2" == "%u %a" && "\$4" == */.meta ]]; then echo "1 700"; exit 0; fi
+exec "$(PATH="${PATH#"$T/bin:"}" command -v stat)" "\$@"
+SH
+  chmod +x "$T/bin/stat"
+  scan_again orphan.jar
+  assert_logged "tar -tv" "the archive is listed again"
+  assert_exists "$T/backups/jars/kept.jar" "the referenced jar stays"
+}
+
+test_a_deleted_archive_takes_its_cached_list_along() {
+  setup
+  old_jar kept.jar
+  jar_archive 2 kept.jar
+  run_script "$CLEANUP"
+  assert_exists "$JAR_CACHE" "cached"
+  set_var MAX_DAILY_BACKUPS 1
+  make_archive "$T/backups/archives/daily/minecraft_backup_2026-02-01_00-00-00.tar.zst" newer
+  run_script "$CLEANUP"
+  assert_missing "$JAR_ARCHIVE" "the older archive is pruned"
+  assert_missing "$JAR_CACHE" "with its list"
+}
+
 # ── resilience ───────────────────────────────────────────────────────────────
 
 test_a_failed_removal_does_not_abort_the_run() {
