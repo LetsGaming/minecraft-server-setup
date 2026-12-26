@@ -1,7 +1,7 @@
 #!/bin/bash
 # The mirror's privileged steps, run through `sudo bash root_helper.sh <action>` by
-# mirror.sh (which itself runs as the server owner). Everything else the mirror
-# does needs no privileges.
+# mirror.sh (which itself runs as the server owner), from the root-owned copy it
+# installs. Everything else the mirror does needs no privileges.
 #
 #   source-account  --user U --export-root DIR   shell-less rrsync account `mcsync`,
 #                                                export folder, sshd drop-in
@@ -104,9 +104,37 @@ ensure_ancestors_traversable() {
   done
 }
 
+# The export root lies in the server user's folders and root changes its owner
+# and mode, so a link there must not redirect that to another folder.
+check_export_root() {
+  local parent
+  parent="$(dirname "$EXPORT_ROOT")"
+  [[ ! -L "$EXPORT_ROOT" ]] || fail "$EXPORT_ROOT is a symbolic link; the export folder must be a real folder"
+  $DRY_RUN && return 0
+  [[ "$(stat -L -c %U -- "$parent" 2> /dev/null)" == "$USER_NAME" ]] || fail "$parent does not belong to $USER_NAME"
+}
+
+# Changes the folder that was entered, so that swapping the path for a link
+# after the check has no effect.
+hand_over_export_root() {
+  if $DRY_RUN; then
+    run chown "$USER_NAME:$ACCOUNT" "$EXPORT_ROOT"
+    run chmod 2750 "$EXPORT_ROOT"
+    return 0
+  fi
+  (
+    cd -P -- "$EXPORT_ROOT"
+    [[ ! -L "$EXPORT_ROOT" && . -ef "$EXPORT_ROOT" && "$(stat -c %U ..)" == "$USER_NAME" ]] \
+      || fail "$EXPORT_ROOT changed while it was being set up"
+    chown "$USER_NAME:$ACCOUNT" .
+    chmod 2750 .
+  )
+}
+
 do_source_account() {
   valid_user "$USER_NAME" || fail "--user is not a valid user name"
   valid_path "$EXPORT_ROOT" || fail "--export-root must be an absolute path of plain characters"
+  check_export_root
   if [[ "$TEST_MODE" != 1 ]]; then
     id -u "$USER_NAME" > /dev/null 2>&1 || fail "user $USER_NAME does not exist"
     command -v sshd > /dev/null 2>&1 || [[ -x /usr/sbin/sshd ]] || fail "OpenSSH server is not installed (apt install openssh-server)"
@@ -124,8 +152,7 @@ do_source_account() {
   run usermod -aG "$ACCOUNT" "$USER_NAME"
 
   run mkdir -p "$EXPORT_ROOT"
-  run chown "$USER_NAME:$ACCOUNT" "$EXPORT_ROOT"
-  run chmod 2750 "$EXPORT_ROOT"
+  hand_over_export_root
   ensure_ancestors_traversable "$EXPORT_ROOT"
 
   run mkdir -p "$ETC/ssh/mcsync"

@@ -4,18 +4,23 @@
 # it; run `mirror.sh help` for the commands, docs/mirror.md for the walk-through.
 #
 # Runs as the server owner (never as root); the few privileged steps go through
-# `sudo bash root_helper.sh`.
+# `sudo bash root_helper.sh`, run from a root-owned copy that setup installs.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # From a checkout the code is under src/mirror; the installed copy is flat.
+FROM_CHECKOUT=false
 if [[ -d "$HERE/src/mirror" ]]; then
+  FROM_CHECKOUT=true
   CODE_DIR="$HERE/src/mirror"
   TIMER_LIB="$HERE/src/setup/management/timer_lib.sh"
 else
   CODE_DIR="$HERE"
   TIMER_LIB="$HERE/lib/timer_lib.sh"
 fi
+# Root runs the helper from here, out of the server user's reach.
+ROOT_LIB=/usr/local/lib/mc-mirror
+[[ "${MC_MIRROR_TEST:-}" != 1 ]] || ROOT_LIB="${MC_MIRROR_LIB:-$ROOT_LIB}"
 # shellcheck source=src/mirror/lib/config.sh
 source "$CODE_DIR/lib/config.sh"
 # shellcheck source=src/mirror/lib/rules.sh
@@ -136,7 +141,17 @@ resolve_instance() {
 
 # run <command...>: the command, or a line saying what it would do.
 run() { if $DRY_RUN; then echo "[DRY-RUN] $*"; else "$@"; fi; }
-root_helper() { run sudo bash "$MIRROR_HOME/root_helper.sh" "$@"; }
+# Only a checkout installs the helper: the installed mirror lies in the server
+# user's folders, and nothing from there is ever made root's.
+root_helper() {
+  local helper="$ROOT_LIB/root_helper.sh"
+  if $FROM_CHECKOUT && [[ "$HERE" != "$MIRROR_HOME" ]]; then
+    run sudo install -D -o root -g root -m 755 "$CODE_DIR/root_helper.sh" "$helper"
+  elif ! $DRY_RUN && [[ ! -f "$helper" ]]; then
+    die "$helper is not installed; run 'mirror.sh setup source|target' from the checkout first"
+  fi
+  run sudo bash "$helper" "$@"
+}
 
 cfg() { mirror_config_value "$VARS_FILE" "$1"; }
 cfg_or() { local v; v="$(cfg "$1")"; printf '%s' "${v:-$2}"; }
@@ -158,7 +173,7 @@ install_code() {
   if $DRY_RUN; then echo "[DRY-RUN] copy the mirror code to $MIRROR_HOME"; return 0; fi
   mkdir -p "$MIRROR_HOME/bin" "$MIRROR_HOME/lib"
   for d in bin lib; do cp -f "$CODE_DIR/$d/"*.sh "$MIRROR_HOME/$d/"; done
-  cp -f "$CODE_DIR/root_helper.sh" "$MIRROR_HOME/root_helper.sh"
+  rm -f "$MIRROR_HOME/root_helper.sh"
   [[ -f "$CODE_DIR/prepare.sh" ]] && cp -f "$CODE_DIR/prepare.sh" "$MIRROR_HOME/prepare.sh"
   [[ -f "$CODE_DIR/prepare_mods.js" ]] && cp -f "$CODE_DIR/prepare_mods.js" "$MIRROR_HOME/prepare_mods.js"
   [[ -f "$CODE_DIR/pins.json" ]] && cp -f "$CODE_DIR/pins.json" "$MIRROR_HOME/pins.json"
@@ -484,6 +499,7 @@ cmd_uninstall() {
     say "kept $STATE (snapshots, cache, key and logs); --purge removes it"
   fi
   say "The world was not touched. The mirror code stays in $MIRROR_HOME until you delete that folder."
+  say "The root helper stays in $ROOT_LIB for other instances; with none left: sudo rm -r $ROOT_LIB"
 }
 
 cmd_prepare() {

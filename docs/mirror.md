@@ -221,7 +221,7 @@ Webhook events (see the README table): `mirror_export_failed`, `mirror_sync_comp
 - **A dedicated account `mcsync`** with no password, serving one folder with `rrsync -ro`. Its `authorized_keys` line is root-owned and pinned with `restrict,from=...,command=...`, and sshd's `Match User mcsync` block disables forwarding and terminals.
 - **The host key is pinned** by you, comparing the fingerprint, and a changed key fails the pull.
 - **The manifest is not trusted:** sizes must be plausible, a transfer that grows past what the manifest declared is stopped, and a single file is capped at 2 GiB (`MIRROR_MAX_FILE_SIZE`). A survival server you do not trust can still fill the creative server's disk before the check stops it, so only pull from a server you control.
-- **Privileges:** the creative side may stop and start its own service through sudo, nothing else; the jobs and the settings are the server user's. All privileged steps are in `src/mirror/root_helper.sh`, which validates every input and has `--dry-run`.
+- **Privileges:** the creative side may stop and start its own service through sudo, nothing else; the jobs and the settings are the server user's. All privileged steps are in `src/mirror/root_helper.sh`, which validates every input and has `--dry-run`. Root runs it from a copy in `/usr/local/lib/mc-mirror` that only `mirror.sh` from the checkout installs. On an install made before that copy existed, run `mirror.sh setup source|target` again from the checkout.
 - **The timer services** carry no sandboxing options (the jobs use sudo and screen), and the job shell opens its own log after systemd has dropped to the server user.
 
 ## Settings

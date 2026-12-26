@@ -18,6 +18,7 @@ KEY2="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISecondPlaceholderKeyForTestsOnlyAAAAA
 setup() {
   make_fixture; trap cleanup_fixture EXIT
   export MC_MIRROR_TEST=1 MC_MIRROR_ETC="$T/etc" SYSTEMD_UNIT_DIR="$T/units" TIMER_SUDO="" SYSTEMD_USABLE=true
+  export MC_MIRROR_LIB="$T/rootlib"
   mkdir -p "$T/etc" "$T/units"
   # a stand-in rrsync, where `command -v rrsync` finds it
   { echo '#!/bin/sh'; echo 'exit 0'; } > "$T/bin/rrsync"; chmod +x "$T/bin/rrsync"
@@ -151,6 +152,55 @@ test_removing_the_last_export_removes_the_account_and_a_shared_one_stays() {
   assert_contains "$OUT" "no key is left" "the account goes with the last key"
 }
 
+# The helper's account steps with the system tools stubbed out, so that only the
+# folder handling runs for real.
+stub_account_tools() {
+  local c
+  for c in useradd usermod chown setfacl; do
+    printf '#!/bin/sh\necho "%s $*" >> "$SHIM_LOG"\n' "$c" > "$T/bin/$c"
+    chmod +x "$T/bin/$c"
+  done
+}
+
+links_work_here() { ln -s "$T" "$T/linkprobe" 2> /dev/null && [[ -L "$T/linkprobe" ]]; }
+
+test_source_account_prepares_a_real_export_folder() {
+  setup
+  stub_account_tools
+  mkdir -p "$T/state-dir"
+  helper source-account --user "$(id -un)" --export-root "$T/state-dir/export"
+  assert_rc 0 "$RC" "a real folder is accepted"
+  assert_logged "chown $(id -un):mcsync" "it is handed to the server user and the group"
+  if perms_work_here "$T/probe"; then assert_eq 2750 "$(stat -c %a "$T/state-dir/export")" "setgid and closed to others"; fi
+}
+
+test_source_account_refuses_a_symlinked_export_folder() {
+  setup
+  stub_account_tools
+  links_work_here || { skip "symlinked export root" "this host cannot create symlinks"; return 0; }
+  mkdir -p "$T/state-dir" "$T/victim"
+  chmod 700 "$T/victim"
+  ln -s "$T/victim" "$T/state-dir/export"
+  helper source-account --user "$(id -un)" --export-root "$T/state-dir/export"
+  assert_nonzero "$RC" "a symlinked export root is refused"
+  assert_contains "$OUT" "symbolic link" "and says why"
+  assert_not_logged "chown $(id -un):mcsync" "nothing changes owner"
+  assert_not_logged "useradd" "and no account is created"
+  assert_eq 700 "$(stat -c %a "$T/victim")" "the folder behind the link keeps its mode"
+}
+
+test_source_account_refuses_an_export_folder_inside_a_folder_of_another_user() {
+  setup
+  stub_account_tools
+  links_work_here || { skip "symlinked parent" "this host cannot create symlinks"; return 0; }
+  # A symlinked state folder leads into a folder the server user does not own.
+  ln -s /usr "$T/state-dir"
+  helper source-account --user "$(id -un)" --export-root "$T/state-dir/export"
+  assert_nonzero "$RC" "refused"
+  assert_contains "$OUT" "does not belong to" "and says why"
+  assert_not_logged "useradd" "before any change"
+}
+
 # ── mirror.sh ────────────────────────────────────────────────────────────────
 
 mirror_run() { OUT="$(cd "$T" && bash "$MIRROR_SH" "$@" 2>&1 < /dev/null)"; RC=$?; }
@@ -213,6 +263,39 @@ test_setup_source_installs_settings_code_and_an_export_timer_without_touching_th
   assert_not_logged "systemctl stop" "the server was not stopped"
   assert_not_logged "systemctl restart" "or restarted"
   assert_contains "$OUT" "the running server was not touched" "and the output says so"
+}
+
+test_the_helper_runs_from_a_root_owned_copy_and_never_from_the_mirror_folder() {
+  setup
+  inst src source
+  mkdir -p "$T/mirror"
+  echo 'echo planted' > "$T/mirror/root_helper.sh"
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  assert_rc 0 "$RC" "set up"
+  assert_logged "sudo install -D -o root -g root -m 755 $ROOT_HELPER $T/rootlib/root_helper.sh" "the helper is installed for root only to change"
+  assert_logged "sudo bash $T/rootlib/root_helper.sh source-account" "and run from there"
+  assert_not_logged "sudo bash $T/mirror/root_helper.sh" "never from the server user's folder"
+  assert_missing "$T/mirror/root_helper.sh" "an earlier copy there is removed"
+}
+
+test_the_installed_mirror_uses_the_root_owned_helper_and_installs_none() {
+  setup
+  inst src source
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  : > "$SHIM_LOG"
+  echo 'echo planted' > "$T/mirror/root_helper.sh"
+  OUT="$(bash "$T/mirror/mirror.sh" uninstall --scripts-dir "$T/src/scripts" 2>&1 < /dev/null)"; RC=$?
+  assert_nonzero "$RC" "without a root-owned helper the installed copy stops"
+  assert_contains "$OUT" "from the checkout" "and says where to run setup"
+  assert_not_logged "root_helper.sh remove-source" "it runs no other helper"
+  mkdir -p "$T/rootlib"
+  cp "$ROOT_HELPER" "$T/rootlib/root_helper.sh"
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  : > "$SHIM_LOG"
+  OUT="$(bash "$T/mirror/mirror.sh" uninstall --scripts-dir "$T/src/scripts" 2>&1 < /dev/null)"; RC=$?
+  assert_rc 0 "$RC" "uninstalls"
+  assert_logged "sudo bash $T/rootlib/root_helper.sh remove-source" "through the root-owned helper"
+  assert_not_logged "sudo install" "the installed copy never installs a helper from a user folder"
 }
 
 test_homes_and_extras_options_are_stored_and_state_folders_are_refused() {
