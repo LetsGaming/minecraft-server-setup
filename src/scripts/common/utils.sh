@@ -191,8 +191,8 @@ match_player_event() {
     local re='^(\[[^]]*\][[:space:]]*)+: ([A-Za-z0-9_.]{1,17}) (joined|left) the game$'
     [[ "$1" =~ $re ]] || return 1
     PLAYER_EVENT_NAME="${BASH_REMATCH[2]}"
-    PLAYER_EVENT=join
-    [[ "${BASH_REMATCH[3]}" == joined ]] || PLAYER_EVENT=leave
+    PLAYER_EVENT="join"
+    [[ "${BASH_REMATCH[3]}" == joined ]] || PLAYER_EVENT="leave"
 }
 
 # Monitors log for player joins and invokes a callback with the player name
