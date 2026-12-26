@@ -403,6 +403,20 @@ test_the_archived_api_config_replaces_the_current_one_with_the_flag() {
   assert_file_content "$R/services/api-server/api-server-config.json" '{"apiKey":"restored"}' "the archived config is in place"
 }
 
+test_the_api_config_flag_is_refused_for_another_account_coming_through_sudo() {
+  setup
+  use_install_layout
+  config_archive
+  mkdir -p "$R/services/api-server"
+  echo '{"apiKey":"rotated"}' > "$R/services/api-server/api-server-config.json"
+  SUDO_USER=mcapi run_in_layout "$RESTORE" --archive --file minecraft_backup_c.tar.zst --y --with-api-config
+  assert_rc 1 "$RC" "refused"
+  assert_contains "$OUT" "--with-api-config" "names the flag"
+  assert_file_content "$R/services/api-server/api-server-config.json" '{"apiKey":"rotated"}' "the current config stays"
+  SUDO_USER="$(id -un)" run_in_layout "$RESTORE" --archive --file minecraft_backup_c.tar.zst --y --with-api-config
+  assert_rc 0 "$RC" "the server user itself may use it"
+}
+
 test_scripts_and_units_flags_are_refused_without_a_terminal() {
   setup
   make_archive "$T/backups/hourly/minecraft_backup_a.tar.zst" restored

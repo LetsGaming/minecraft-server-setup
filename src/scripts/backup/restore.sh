@@ -146,6 +146,13 @@ if [[ ! -t 0 ]] && { $WITH_SCRIPTS || $INSTALL_UNITS; }; then
     exit 1
 fi
 
+# The sudo rule for a separate wrapper account ends in a wildcard, so that
+# account could add the flag and bring a replaced API key back.
+if [[ ! -t 0 ]] && $WITH_API_CONFIG && [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != "$(id -un)" ]]; then
+    echo "$(date +'%F %T') [ERROR] --with-api-config is not allowed for $SUDO_USER through sudo. Run the restore as $(id -un) instead." >&2
+    exit 1
+fi
+
 bk_load_config >/dev/null 2>&1 || true
 KEEP_MODE=keep
 if $DISCARD_OLD || [[ "${RESTORE_KEEP_OLD:-true}" == false ]]; then
