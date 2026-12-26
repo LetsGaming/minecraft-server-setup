@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-26
+
+Items marked **BREAKING** change behaviour that scripts, cron jobs or the API wrapper may rely on. Upgrade as for 5.1.0 with `bash migrate.sh <target>/scripts/<instance>`.
+
 ### Changed
 
 - **BREAKING:** `prune-chunks.js --apply` refuses to delete when a player file or the forced-chunk file cannot be read (error `player_data_unreadable` or `forced_chunks_unreadable`), because the protection around them would be missing. `--allow-unreadable` deletes anyway.
