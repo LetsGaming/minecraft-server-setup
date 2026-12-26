@@ -222,17 +222,39 @@ su_acl() {
   return 0
 }
 
-# x on every folder from the install root up, so the user can reach what it may read.
+# x on every folder from / down to the given one, so the user can reach what it
+# may read. The path is walked as given (already resolved). Root changes a folder
+# only while everything from / down to it belongs to root and nobody else can
+# write it; inside the server user's own tree the grant runs as that user. A
+# folder of anyone else behind that point could have been swapped in, so it is
+# refused.
 su_traverse() {
-  local dir
-  dir="$(realpath -e -- "$1" 2> /dev/null)" || return 0
-  while [[ "$dir" != "/" && -n "$dir" ]]; do
-    if [[ "$(stat -c %U -- "$dir")" == "$SU_OWNER" ]]; then
-      su_run_owner setfacl -P -m "u:$SU_USER:x" "$dir"
-    else
-      su_run setfacl -P -m "u:$SU_USER:x" "$dir"
+  local dir="" part owner mode trusted=true
+  local -a parts
+  IFS=/ read -ra parts <<< "${1#/}"
+  for part in "${parts[@]}"; do
+    [[ -n "$part" ]] || continue
+    dir="$dir/$part"
+    [[ -d "$dir" ]] || return 0
+    owner="$(stat -c %U -- "$dir")"
+    mode="$(stat -c %a -- "$dir")"
+    if [[ -L "$dir" ]]; then
+      su_say "Refusing $dir: it became a link while this script ran."
+      SU_REFUSED=$((SU_REFUSED + 1))
+      return 0
     fi
-    dir="$(dirname "$dir")"
+    [[ "$owner" == root ]] && (( (8#$mode & 8#022) == 0 )) || trusted=false
+    if [[ "$owner" == "$SU_OWNER" ]]; then
+      su_grant "$dir" setfacl -P -m "u:$SU_USER:x" "$dir"
+    elif (( (8#$mode & 1) != 0 )); then
+      continue
+    elif [[ "$trusted" == true ]]; then
+      su_run setfacl -P -m "u:$SU_USER:x" "$dir"
+    else
+      su_say "Refusing $dir: it is closed to others and belongs to $owner, inside a tree others can change. Give $SU_USER access to it by hand if it is meant to be there."
+      SU_REFUSED=$((SU_REFUSED + 1))
+      return 0
+    fi
   done
 }
 
@@ -248,7 +270,7 @@ su_ensure_user() {
 su_apply_acls() {
   local server_dir="$1" backups_dir="$2" scripts_dir="$3" api_dir="$4" base="$5"
 
-  su_traverse "$base"
+  su_traverse "$(realpath -m -- "$base")"
   [[ -n "$backups_dir" && "$backups_dir" != none ]] && su_traverse "$backups_dir"
 
   su_acl r yes "$server_dir" "$server_dir"
@@ -411,7 +433,7 @@ su_main() {
   local base api_dir
   base="$(dirname "$(dirname "$SU_SCRIPTS_DIR")")"
   api_dir="$base/services/api-server"
-  SU_LEVEL="$(sed -n 's/^level-name=//p' "$server_dir/server.properties" 2> /dev/null | head -n 1 | tr -d '\r')"
+  SU_LEVEL="$(sed -n 's/^level-name=//p' "$server_dir/server.properties" 2> /dev/null | head -n 1 | tr -d '\r' || true)"
   SU_LEVEL="${SU_LEVEL:-world}"
 
   # The sudoers rules keep the configured path, which is what the wrapper passes.
