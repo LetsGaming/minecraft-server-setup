@@ -149,45 +149,59 @@ bk_nice() {
   "${BK_NICE[@]}" "$@"
 }
 
-# bk_private_dir <dir>
+# _bk_privacy_problem <dir> <walk true|false>
+# Prints what keeps <dir> from being private to this user, nothing when it is.
+# Without <walk> only the folder itself is looked at.
+_bk_privacy_problem() {
+  local dir="$1" walk="$2" info owner mode uid stray
+  uid="$(id -u)"
+  info="$(stat -c '%u %a' -- "$dir" 2>/dev/null)" || { echo "$dir cannot be read"; return 0; }
+  owner="${info%% *}"
+  mode="${info##* }"
+  [[ "$owner" == "$uid" ]] || { echo "$dir is owned by uid $owner, not by $(id -un)"; return 0; }
+  # Group and other must have no write bit; the owner digit is left alone so
+  # hosts that cannot represent 700 (Windows) still pass.
+  if [[ ! "$mode" =~ ^[0-7]?[0-7]?[0-7]?[0-7][0-7][0-7]$ ]] || (( (10#${mode: -2:1} & 2) != 0 || (10#${mode: -1:1} & 2) != 0 )); then
+    echo "$dir has mode $mode and is writable by others"
+    return 0
+  fi
+  [[ "$walk" == true ]] || return 0
+  # Symlinks always show mode 777, so only their ownership is checked.
+  stray="$(find "$dir" -mindepth 1 \( ! -uid "$uid" -o \( ! -type l -perm /022 \) \) -print -quit 2>/dev/null)"
+  if [[ -n "$stray" ]]; then
+    echo "$stray (under $dir) is not owned by $(id -un) alone or is writable by others"
+    return 0
+  fi
+  if [[ "$(uname -s 2>/dev/null)" == Linux ]] && command -v getfacl >/dev/null 2>&1; then
+    if getfacl -R -cp -- "$dir" 2>/dev/null | grep -Eq '^(user|group):[^:]+:|^default:'; then
+      echo "$dir carries ACL entries for other users that could not be removed"
+    fi
+  fi
+  return 0
+}
+
+# bk_private_dir <dir> [covered]
 # Makes <dir> and everything below it writable by this user alone and fails
 # when that cannot be verified. Setup grants the API wrapper's service user a
 # default ACL on the backups folder (so it can delete archives); a staging or
 # sidecar tree that inherited it would let that user plant content in the
 # next archive or vouch for a corrupt one, past the S-004 trust boundary.
+# The tree is only rewritten when the check finds something. "covered" says a
+# call for a parent folder has just checked this tree, so only <dir> itself is
+# looked at again.
 bk_private_dir() {
-  local dir="$1" info owner mode uid linux=false
-  uid="$(id -u)"
-  [[ "$(uname -s 2>/dev/null)" == Linux ]] && linux=true
+  local dir="$1" walk=true problem
+  [[ "${2:-}" == covered ]] && walk=false
   mkdir -p -- "$dir" || return 1
   chmod 700 -- "$dir" 2>/dev/null || true
+  problem="$(_bk_privacy_problem "$dir" "$walk")"
+  [[ -n "$problem" ]] || return 0
   chmod -R go-w -- "$dir" 2>/dev/null || true
-  if $linux && command -v setfacl >/dev/null 2>&1; then
+  if [[ "$(uname -s 2>/dev/null)" == Linux ]] && command -v setfacl >/dev/null 2>&1; then
     setfacl -R -b -k -- "$dir" 2>/dev/null || true
   fi
-  info="$(stat -c '%u %a' -- "$dir" 2>/dev/null)" || return 1
-  owner="${info%% *}"
-  mode="${info##* }"
-  [[ "$owner" == "$uid" ]] || { bk_log WARN "$dir is owned by uid $owner, not by $(id -un)"; return 1; }
-  # Group and other must have no write bit; the owner digit is left alone so
-  # hosts that cannot represent 700 (Windows) still pass.
-  if [[ ! "$mode" =~ ^[0-7]?[0-7]?[0-7]?[0-7][0-7][0-7]$ ]] || (( (10#${mode: -2:1} & 2) != 0 || (10#${mode: -1:1} & 2) != 0 )); then
-    bk_log WARN "$dir has mode $mode and is writable by others"
-    return 1
-  fi
-  local stray
-  # Symlinks always show mode 777, so only their ownership is checked.
-  stray="$(find "$dir" -mindepth 1 \( ! -uid "$uid" -o \( ! -type l -perm /022 \) \) -print -quit 2>/dev/null)"
-  if [[ -n "$stray" ]]; then
-    bk_log WARN "$stray (under $dir) is not owned by $(id -un) alone or is writable by others"
-    return 1
-  fi
-  if $linux && command -v getfacl >/dev/null 2>&1; then
-    if getfacl -R -cp -- "$dir" 2>/dev/null | grep -Eq '^(user|group):[^:]+:|^default:'; then
-      bk_log WARN "$dir carries ACL entries for other users that could not be removed"
-      return 1
-    fi
-  fi
+  problem="$(_bk_privacy_problem "$dir" true)"
+  [[ -z "$problem" ]] || { bk_log WARN "$problem"; return 1; }
   return 0
 }
 

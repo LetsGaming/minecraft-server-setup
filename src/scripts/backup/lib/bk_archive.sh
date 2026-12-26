@@ -43,7 +43,18 @@ bk_archive_create() {
   local tar_opts=(-cf -)
   [[ "$hourly" == 1 ]] && tar_opts+=(--exclude='*.jar')
   local pat
-  for pat in "${BK_TAR_EXCLUDES[@]}"; do tar_opts+=(--exclude="$pat"); done
+  # These are rsync patterns: a leading / means the root of the copy, which tar
+  # calls ./ here, and only ** reaches across a /.
+  for pat in "${BK_TAR_EXCLUDES[@]}"; do
+    if [[ "$pat" == *'**'* ]]; then
+      tar_opts+=(--wildcards-match-slash)
+    else
+      tar_opts+=(--no-wildcards-match-slash)
+    fi
+    [[ "$pat" == /* ]] && pat=".$pat"
+    # tar matches names without the trailing slash of a folder pattern.
+    tar_opts+=(--exclude="${pat%/}")
+  done
   tar_opts+=(-C "$stage_root" .)
   [[ -n "$meta_root" && -d "$meta_root/.mc-meta" ]] && tar_opts+=(-C "$meta_root" .mc-meta)
 

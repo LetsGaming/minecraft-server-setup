@@ -54,7 +54,7 @@ bk_stage_select() {
   # Every mode stages under .stage, so a .stage that is not ours alone ends
   # the run rather than copying the server into it.
   bk_private_dir "$(bk_stage_dir)" >&2 || { bk_log ERROR "The staging folder $(bk_stage_dir) is not private to this user" >&2; return 1; }
-  if [[ "$mode" == mirror ]] && ! bk_private_dir "$(bk_stage_mirror_dir)" >&2; then
+  if [[ "$mode" == mirror ]] && ! bk_private_dir "$(bk_stage_mirror_dir)" covered >&2; then
     bk_log WARN "The staging mirror is not private to this user; using a fresh copy for this run" >&2
     mode=fresh
   fi
@@ -66,10 +66,10 @@ bk_stage_select() {
 # leftover .mc-meta are anchored to the server root.
 bk_stage_build_excludes() {
   BK_EXCLUDES=('/backups' '/.mc-meta' 'logs/*' '*.log' '*.tmp' 'crash-reports/*' '*.gz' 'ledger.sqlite')
-  local pat
-  for pat in ${BACKUP_EXTRA_EXCLUDES:-}; do
-    BK_EXCLUDES+=("$pat")
-  done
+  # Split at blanks only: a wildcard must not expand against the current folder.
+  local -a extra=()
+  read -r -d '' -a extra <<< "${BACKUP_EXTRA_EXCLUDES:-}" || true
+  BK_EXCLUDES+=("${extra[@]}")
 }
 
 # bk_stage_top_level_symlinks: top-level entries that are symlinks, with their

@@ -65,28 +65,6 @@ list_backup_files() {
     sort -k1,1nr -k2
 }
 
-# validate_archive <file>
-# Fails unless the whole archive decompresses and lists cleanly, so a corrupt
-# or truncated file is caught before anything on disk is touched. One pass:
-# zstd checks the frame checksums while tar lists.
-validate_archive() {
-  local file="$1"
-  case "$file" in
-    *.tar.zst)
-      ( set -o pipefail; zstd -dc "$file" | tar -tf - >/dev/null ) 2>/dev/null \
-        || { _ar_error "Archive failed its integrity check: $file"; return 1; }
-      ;;
-    *.tar.gz)
-      ( set -o pipefail; tar -tzf "$file" >/dev/null ) 2>/dev/null \
-        || { _ar_error "Archive contents cannot be listed: $file"; return 1; }
-      ;;
-    *)
-      _ar_error "Unsupported backup file format: $file"
-      return 1
-      ;;
-  esac
-}
-
 # archive_format <file>: zst | gz, or failure for anything else.
 archive_format() {
   case "$1" in
@@ -96,26 +74,14 @@ archive_format() {
   esac
 }
 
-# archive_is_trusted <file>
-# S-004: the wrapper's service user may write into the backups folders (to
-# delete archives), so an archive it planted there must never be restored: the
-# restore would run its start.sh and scripts as the server's owner. Only an
-# archive owned by the user running the restore, or by root, is accepted.
-archive_is_trusted() {
-  local file="$1" owner
-  owner="$(stat -c %u -- "$file" 2>/dev/null)" || { _ar_error "Cannot read the owner of $file"; return 1; }
-  if [[ "$owner" != "$(id -u)" && "$owner" != 0 ]]; then
-    _ar_error "Refusing $file: it is owned by uid $owner, not by $(id -un). Only archives this user made are restored."
-    return 1
-  fi
-}
-
 # archive_open_trusted <file>
 # Opens the archive once and binds every later check and the extraction to
 # that inode (AR_FD), so a file swapped under the same name after the check,
 # during the confirmation prompt for example, changes nothing. The opened
 # inode must be owned by the running user or root, and may be a hardlink only
 # inside archives/ (one archive serves several tiers there).
+# The wrapper's service user may write into the backups folders (to
+# delete archives), so an archive it planted there must never be restored.
 AR_FD=""
 archive_open_trusted() {
   local file="$1" info owner links
@@ -189,20 +155,6 @@ extract_archive_fd() {
     rm -rf -- "$dest"
     return 1
   }
-}
-
-# extract_archive <file> <dest_dir>
-# Path-based form kept for callers that have not moved to the opened-fd form.
-extract_archive() {
-  local file="$1" dest="$2" format
-  format="$(archive_format "$file")" || return 1
-  local fd
-  exec {fd}<"$file" || { _ar_error "Cannot open $file"; return 1; }
-  local rc=0
-  extract_archive_fd "$fd" "$format" "$dest" || rc=1
-  exec {fd}<&-
-  (( rc == 0 )) || _ar_error "Extraction failed: $file"
-  return "$rc"
 }
 
 # is_legacy_jar_link <link> <target>

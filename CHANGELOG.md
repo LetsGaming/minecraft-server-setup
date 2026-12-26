@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Extra backup excludes such as `/dynmap` or `/bluemap/` work in reflink staging too, and wildcard patterns are no longer expanded against the current folder. Backups spend less disk work on permission checks.
 - `restart.sh` and `shutdown.sh` stop with a usage line on an unknown argument, and `--help` no longer restarts or stops the server. `manage.sh status` shows the number of players instead of their names and agrees with `status.sh` on whether a server runs.
 - Starting a server whose service failed after a crash loop works again, and a failed start shows the real cause. Chunk pregeneration counts players who were already online, and chat can no longer fake a join or leave. Warning notifications are no longer green.
 - `service_user.sh` resolves the server and backup folders before it checks them, refuses paths with `.` or `..`, and makes the access grants inside them as the server user, so a folder swapped for a link during the run cannot widen access.

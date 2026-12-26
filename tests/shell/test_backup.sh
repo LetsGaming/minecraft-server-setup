@@ -837,4 +837,76 @@ test_a_symlink_inside_the_mirror_does_not_make_it_unprivate() {
   assert_contains "$OUT" "Staging mode: mirror" "and still uses the mirror"
 }
 
+# ── extra excludes in reflink mode ───────────────────────────────────────────
+
+# Stands in for a filesystem that can clone files.
+use_reflink_shim() {
+  cat > "$T/bin/cp" <<SH
+#!/bin/bash
+args=()
+for a in "\$@"; do
+  [[ "\$a" == --reflink=always ]] && a=--reflink=auto
+  args+=("\$a")
+done
+exec "$(command -v cp)" "\${args[@]}"
+SH
+  chmod +x "$T/bin/cp"
+  export BACKUP_STAGING_MODE=reflink
+}
+
+test_an_anchored_extra_exclude_works_in_reflink_mode() {
+  setup
+  use_reflink_shim
+  export BACKUP_EXTRA_EXCLUDES="/dynmap /*.zip /bluemap/"
+  mkdir -p "$T/server/dynmap" "$T/server/plugins/dynmap"
+  echo tile > "$T/server/dynmap/tile.png"
+  mkdir -p "$T/server/bluemap"
+  echo map > "$T/server/bluemap/map.bin"
+  echo keep > "$T/server/plugins/dynmap/config.txt"
+  echo z > "$T/server/top.zip"
+  echo z > "$T/server/world/data.zip"
+  mkdir -p "$T/server/plugins/x/logs"
+  echo plog > "$T/server/plugins/x/logs/debug.log"
+  run_script "$BACKUP"
+  assert_rc 0 "$RC" "backup exits 0"
+  assert_contains "$OUT" "Staging mode: reflink" "reflink mode"
+  local listing; listing="$(archive_list "$(first_archive "$T/backups/hourly")")"
+  assert_not_contains "$listing" "tile.png" "the folder at the server root is left out"
+  assert_not_contains "$listing" "top.zip" "and the file at the server root"
+  assert_not_contains "$listing" "map.bin" "a pattern ending in a slash excludes the folder"
+  assert_contains "$listing" "plugins/dynmap/config.txt" "a folder of that name further down stays"
+  assert_contains "$listing" "world/data.zip" "as does a matching file further down"
+  assert_not_contains "$listing" "debug.log" "the built-in patterns still match at any depth"
+}
+
+test_an_extra_exclude_wildcard_is_not_expanded_in_the_current_folder() {
+  setup
+  export BACKUP_EXTRA_EXCLUDES="*.db"
+  : > "$T/scripts/decoy.db"
+  echo db > "$T/server/world/stats.db"
+  run_script "$BACKUP"
+  assert_rc 0 "$RC" "backup exits 0"
+  assert_not_contains "$(archive_list "$(first_archive "$T/backups/hourly")")" "stats.db" "the pattern reaches the copy unchanged"
+}
+
+test_a_private_tree_is_checked_once_and_not_rewritten() {
+  setup
+  export BACKUP_STAGING_MODE=mirror
+  run_script "$BACKUP"
+  assert_rc 0 "$RC" "first run"
+  local tool
+  for tool in chmod find setfacl; do
+    command -v "$tool" > /dev/null || continue
+    printf '#!/bin/bash\necho "%s $*" >> "$SHIM_LOG"\nexec %s "$@"\n' "$tool" "$(command -v "$tool")" > "$T/bin/$tool"
+    chmod +x "$T/bin/$tool"
+  done
+  : > "$SHIM_LOG"
+  run_script "$BACKUP"
+  assert_rc 0 "$RC" "second run"
+  assert_not_logged "chmod -R" "nothing to repair, so no recursive chmod"
+  assert_not_logged "setfacl -R" "nor a recursive setfacl"
+  assert_eq 0 "$(grep -c "^find .*$T/backups/.stage/mirror .*-perm" "$SHIM_LOG")" "the mirror is not walked again after .stage"
+  assert_eq 1 "$(grep -c "^find .*$T/backups/.stage .*-perm" "$SHIM_LOG")" ".stage is walked once"
+}
+
 run_tests
