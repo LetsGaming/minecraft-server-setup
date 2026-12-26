@@ -259,4 +259,4 @@ If the mirror was set up through `variables.json` (a `MIRROR` block with `"ENABL
 
 ## What was and was not tested
 
-Tested on two Debian 13 VMs on one network with Minecraft 26.3: the whole export, pull and swap chain, recovery after a kill at each point of the swap, disk-full and dropped-transfer behaviour, and the pairing checks. **Not tested:** behaviour with real players (inventory switching between the pools, game mode on dimension change), mc-router, and a path across the internet. The research is in `docs/research/2026-10-25-creative-mirror-vm-test-audit.md`.
+Tested on two Debian 13 VMs on one network with Minecraft 26.3: the whole export, pull and swap chain, recovery after a kill at each point of the swap, disk-full and dropped-transfer behaviour, and the pairing checks. **Not tested:** behaviour with real players (inventory switching between the pools, game mode on dimension change), mc-router, and a path across the internet.
