@@ -333,6 +333,12 @@ su_main() {
   backups_dir="$(su_var BACKUPS_PATH)"
   [[ -n "$SU_OWNER" && -n "$SU_INSTANCE" && -n "$server_dir" ]] || su_die "variables.txt lacks USER, INSTANCE_NAME or SERVER_PATH." 1
   su_valid_name "$SU_OWNER" || su_die "The server user '$SU_OWNER' is not a valid user name." 1
+  # The server user can edit variables.txt, and the rules run its scripts as
+  # whoever it names there.
+  local owner_uid
+  owner_uid="$(id -u "$SU_OWNER" 2> /dev/null)" || su_die "The server user '$SU_OWNER' in variables.txt does not exist. Set USER to the account that runs the server, then run this again." 1
+  [[ "$SU_OWNER" != root && "$owner_uid" != 0 ]] || su_die "variables.txt names '$SU_OWNER' as the server user (USER), which is root (UID 0). Set USER to the unprivileged account that runs the server, then run this again." 1
+  [[ "$(stat -c %u "$SU_SCRIPTS_DIR")" == "$owner_uid" ]] || su_die "The server user '$SU_OWNER' in variables.txt does not own $SU_SCRIPTS_DIR (owner: $(stat -c %U "$SU_SCRIPTS_DIR")). Correct USER in variables.txt or the folder's owner, then run this again." 1
   [[ "$SU_USER" != "$SU_OWNER" && "$SU_USER" != root ]] || su_die "The service user must be neither root nor the server user." 2
   su_safe_path "$server_dir" || su_die "The server path has characters sudoers cannot take literally." 2
   [[ -n "$backups_dir" && "$backups_dir" != none ]] || su_die "variables.txt lacks BACKUPS_PATH." 1

@@ -14,13 +14,25 @@ setup() {
   make_fixture; trap cleanup_fixture EXIT
   mkdir -p "$T/server/config" "$T/server/world/stats" "$T/server/world/serverconfig" "$T/server/plugins"
   : > "$T/server/server.properties"
+  # The rules are only written for the account that owns the deployed scripts.
+  ME="$(id -un)"
+  if [[ "$(id -u)" == 0 ]]; then ME=nobody; chown -R "$ME" "$T/scripts"; fi
+  set_server_user "$ME"
+}
+
+set_server_user() { sed -i "s|^USER=.*|USER=\"$1\"|" "$T/scripts/common/variables.txt"; }
+
+# Runs a dry run that has to be refused; sets OUT and RC.
+refused_run() {
+  RC=0
+  OUT="$(bash "$SU" --scripts-dir "$T/scripts" --user mcapi-test-zz "${TOOLS[@]}" --dry-run 2>&1)" || RC=$?
 }
 
 test_the_sudoers_rules_name_exact_scripts_and_nothing_broad() {
   setup
   local out
   out="$(bash "$SU" --scripts-dir "$T/scripts" --user mcapi-test "${TOOLS[@]}" --print-sudoers)"
-  assert_contains "$out" "mcapi-test ALL=(tester) NOPASSWD:" "scripts run as the server user"
+  assert_contains "$out" "mcapi-test ALL=($ME) NOPASSWD:" "scripts run as the server user"
   assert_contains "$out" "/usr/bin/bash $T/scripts/backup/backup.sh," "a script is named exactly"
   assert_contains "$out" "/usr/bin/node $T/scripts/world/prune-chunks.js *," "the prune script with its arguments"
   assert_contains "$out" "/usr/bin/bash $T/scripts/backup/restore.sh --file $T/backups/* --y," "restore only of an archive in the backups folder, confirmed"
@@ -61,7 +73,7 @@ test_a_dry_run_plans_the_user_and_the_grants_and_changes_nothing() {
 test_the_service_user_cannot_be_root_or_the_server_user() {
   setup
   local rc=0
-  bash "$SU" --scripts-dir "$T/scripts" --user tester "${TOOLS[@]}" --dry-run > /dev/null 2>&1 || rc=$?
+  bash "$SU" --scripts-dir "$T/scripts" --user "$ME" "${TOOLS[@]}" --dry-run > /dev/null 2>&1 || rc=$?
   assert_rc 2 "$rc" "the server user is refused"
   rc=0
   bash "$SU" --scripts-dir "$T/scripts" --user root "${TOOLS[@]}" --dry-run > /dev/null 2>&1 || rc=$?
@@ -69,6 +81,44 @@ test_the_service_user_cannot_be_root_or_the_server_user() {
   rc=0
   bash "$SU" --scripts-dir "$T/scripts" --user 'bad name' "${TOOLS[@]}" --dry-run > /dev/null 2>&1 || rc=$?
   assert_rc 2 "$rc" "an invalid name is refused"
+}
+
+test_root_as_the_server_user_is_refused() {
+  setup
+  set_server_user root
+  refused_run
+  assert_rc 1 "$RC" "root is refused as the server user"
+  assert_contains "$OUT" "UID 0" "the message says why"
+  assert_not_contains "$OUT" "would run" "nothing is planned"
+
+  # A second account with UID 0 under another name.
+  cat > "$T/bin/id" <<'SH'
+#!/bin/bash
+if [[ "$1" == -u && "${2:-}" == toor ]]; then echo 0; exit 0; fi
+exec /usr/bin/id "$@"
+SH
+  chmod +x "$T/bin/id"
+  set_server_user toor
+  refused_run
+  assert_rc 1 "$RC" "an account with UID 0 is refused"
+  assert_contains "$OUT" "UID 0" "the message says why"
+  assert_not_contains "$OUT" "would run" "nothing is planned"
+}
+
+test_a_server_user_that_does_not_own_the_scripts_folder_is_refused() {
+  setup
+  local other=daemon
+  set_server_user "$other"
+  refused_run
+  assert_rc 1 "$RC" "another account is refused"
+  assert_contains "$OUT" "'$other' in variables.txt does not own $T/scripts" "the user and folder are named"
+  assert_contains "$OUT" "run this again" "the message says what to do"
+  assert_not_contains "$OUT" "would run" "nothing is planned"
+
+  set_server_user no-such-user-zz
+  refused_run
+  assert_rc 1 "$RC" "an account that does not exist is refused"
+  assert_contains "$OUT" "does not exist" "the message says why"
 }
 
 test_a_path_sudoers_cannot_take_literally_is_refused() {

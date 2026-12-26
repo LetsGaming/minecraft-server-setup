@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const axios = require("axios");
-const { fetchManifest } = require("./download_utils");
+const { fetchManifest, REQUEST_TIMEOUT_MS } = require("./download_utils");
 const { pickVersion } = require("../../scripts/update/lib/versions");
 
 const MODS_DIR = path.resolve(__dirname, "..", "..", "vanilla", "download");
@@ -11,7 +11,6 @@ const GROUPS = ["performance", "utility", "optional"];
 const DEFAULT_GROUPS = ["performance", "utility"];
 const DEFAULT_LOOKBACK = 3;
 const LOADER = "fabric";
-const REQUEST_TIMEOUT_MS = 15000;
 const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
 
 function parseSlugs(text) {

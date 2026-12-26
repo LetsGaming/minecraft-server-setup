@@ -1,4 +1,3 @@
-const axios = require("axios");
 const path = require("path");
 const { loadVariablesJson } = require("./json/load");
 const { pack_id, api_key } = loadVariablesJson("curseforge_variables");
@@ -7,6 +6,7 @@ const {
   formatBytes,
   downloadFile,
   saveDownloadedVersion,
+  apiGet,
 } = require("./download_utils");
 
 // Validate input
@@ -26,17 +26,16 @@ fetchModPackInfo();
 
 function fetchModPackInfo() {
   // Fetching modpack info from CurseForge API
-  axios
-    .get(`https://api.curseforge.com/v1/mods/${packID}`, {
-      headers: { "x-api-key": curseforgeAPIKey },
-    })
+  apiGet(`https://api.curseforge.com/v1/mods/${packID}`, {
+    headers: { "x-api-key": curseforgeAPIKey },
+  })
     .then((response) => {
       const mainFileId = response.data.data.mainFileId;
       if (!mainFileId) {
         throw new Error("No main file ID found for the modpack.");
       }
       // Fetching the main file info
-      return axios.get(
+      return apiGet(
         `https://api.curseforge.com/v1/mods/${packID}/files/${mainFileId}`,
         {
           headers: { "x-api-key": curseforgeAPIKey },
@@ -49,7 +48,7 @@ function fetchModPackInfo() {
         throw new Error("No server pack file ID found for the modpack.");
       }
       // Fetching the server pack file info
-      return axios.get(
+      return apiGet(
         `https://api.curseforge.com/v1/mods/${packID}/files/${serverPackFileId}`,
         {
           headers: { "x-api-key": curseforgeAPIKey },
@@ -84,7 +83,14 @@ function fetchModPackInfo() {
       // CurseForge lists hashes as {value, algo}: algo 1 is SHA-1, 2 is MD5.
       const sha1 = (fileData.hashes || []).find((h) => h.algo === 1)?.value || null;
       if (!sha1) {
-        console.warn("Warning: CurseForge published no SHA-1 for this server pack; it cannot be verified.");
+        // The pack's jars and scripts run on the server.
+        if (process.env.MC_MODPACK_ALLOW_UNVERIFIED !== "1") {
+          throw new Error(
+            "CurseForge published no SHA-1 for this server pack, so the download cannot be verified and is refused. " +
+              "To accept it unverified, run setup again with MC_MODPACK_ALLOW_UNVERIFIED=1.",
+          );
+        }
+        console.warn("Warning: CurseForge published no SHA-1; accepting this server pack without verification (MC_MODPACK_ALLOW_UNVERIFIED=1).");
       }
 
       console.log(

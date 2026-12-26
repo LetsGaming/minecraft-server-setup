@@ -18,6 +18,12 @@ SCRIPTS_DIR="$MAIN_DIR/$TARGET_DIR_NAME/scripts/$INSTANCE_NAME"
 START_SCRIPT="$INSTANCE_DIR/start.sh"
 SERVICE_FILE="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/$INSTANCE_NAME.service"
 
+source "$(dirname "${BASH_SOURCE[0]}")/../../common/detect.sh"
+if detect_foreign_unit "$INSTANCE_NAME"; then
+  echo "The name '$INSTANCE_NAME' is taken: systemd already has a unit $INSTANCE_NAME.service that this setup did not create, and writing ours would override it. Choose another INSTANCE_NAME in variables.json and run setup again." >&2
+  exit 1
+fi
+
 # The backups folder, as the deployed scripts know it.
 BACKUPS_DIR="$(sed -n 's/^BACKUPS_PATH="\(.*\)"$/\1/p' "$SCRIPTS_DIR/common/variables.txt" 2>/dev/null | head -n 1)"
 [ -n "$BACKUPS_DIR" ] || BACKUPS_DIR="$MAIN_DIR/$TARGET_DIR_NAME/backups/$INSTANCE_NAME"

@@ -1,6 +1,5 @@
 const fs = require("fs");
 const path = require("path");
-const axios = require("axios");
 
 const {
   createDownloadDir,
@@ -9,6 +8,7 @@ const {
   isAlreadyDownloaded,
   getMinecraftVersion,
   getModLoader,
+  apiGet,
 } = require("./download_utils");
 // The upgrade path's downloader (S-020): a safe file name, verified hashes, a
 // size cap and an atomic rename, so setup gets the same guarantees.
@@ -185,7 +185,7 @@ async function downloadModrinthProject(projectId, mcVersion, loader, downloadDir
 
 async function fetchProjectVersions(projectId) {
   const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(projectId)}/version`;
-  const resp = await axios.get(url);
+  const resp = await apiGet(url);
   return resp.data || [];
 }
 

@@ -220,3 +220,9 @@ test("the CLI accepts --version", () => {
   assert.equal(r.code, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).minecraft, "26.2");
 });
+
+test("a manifest that never answers names the host and what to do", () => {
+  const r = runCli({ [MANIFEST_URL]: { stall: true } });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /piston-meta\.mojang\.com did not answer.*Check the internet connection and run setup again/);
+});

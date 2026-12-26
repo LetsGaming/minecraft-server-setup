@@ -1,5 +1,4 @@
 // download_server.js
-const axios  = require("axios");
 const fs     = require("fs");
 const path   = require("path");
 const { spawn } = require("child_process");
@@ -8,6 +7,7 @@ const {
   getJavaVersionFor,
   saveGameVersion,
   saveModLoader,
+  apiGet,
 } = require("../../setup/download/download_utils.js");
 const { JAVA } = require("../../../variables.json");
 const {
@@ -42,7 +42,7 @@ async function installMinecraftServer() {
 
 async function installVanillaServer(versionId, metadataUrl) {
   console.log(`Downloading vanilla server for ${versionId}...`);
-  const meta        = await axios.get(metadataUrl);
+  const meta        = await apiGet(metadataUrl);
   const serverInfo  = meta.data.downloads?.server;
   const serverUrl   = serverInfo?.url;
   const expectedSha = serverInfo?.sha1;
@@ -70,7 +70,7 @@ function saveInformation(versionId, modLoader) {
 async function installFabricServer(versionId) {
   console.log(`Installing Fabric server for ${versionId}...`);
 
-  const installerInfo = await axios.get(
+  const installerInfo = await apiGet(
     "https://meta.fabricmc.net/v2/versions/installer"
   );
   const stableInstaller = installerInfo.data.find((i) => i.stable);

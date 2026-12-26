@@ -346,7 +346,7 @@ test(
 
 // ── download_modpack.js ──
 
-function modpackTree(dir, gameVersions, hashes) {
+function modpackTree(dir, gameVersions, hashes, { env = {}, overrides = {} } = {}) {
   for (const sub of [["src", "setup", "download"], ["src", "scripts", "update", "lib"]]) {
     fs.cpSync(path.join(REPO, ...sub), path.join(dir, ...sub), { recursive: true, filter: (src) => !src.includes("node_modules") });
   }
@@ -363,11 +363,12 @@ function modpackTree(dir, gameVersions, hashes) {
         json: { data: { id: 2, fileLength: 4, downloadUrl: "https://cdn.example/pack.zip", gameVersions, hashes } },
       },
       "https://cdn.example/pack.zip": { bodyBase64: b64("PACK"), headers: {} },
+      ...overrides,
     }),
   );
   const res = spawnSync(process.execPath, [path.join(dir, "src", "setup", "download", "download_modpack.js")], {
     encoding: "utf8",
-    env: { ...process.env, NODE_OPTIONS: `--require ${STUB.split(path.sep).join("/")}`, AXIOS_STUB_FILE: stub },
+    env: { ...process.env, MC_MODPACK_ALLOW_UNVERIFIED: "", NODE_OPTIONS: `--require ${STUB.split(path.sep).join("/")}`, AXIOS_STUB_FILE: stub, ...env },
   });
   const manifest = path.join(dir, "src", "scripts", "common", "downloaded_versions.json");
   return {
@@ -409,5 +410,109 @@ test(
     assert.match(r.out, /sha1 verification/);
     assert.equal(fs.existsSync(r.zip), false);
     assert.equal(fs.existsSync(`${r.zip}.part`), false);
+  }),
+);
+
+for (const [what, hashes] of [["no hash at all", []], ["only an MD5", [{ value: "0".repeat(32), algo: 2 }]]]) {
+  test(
+    `a server pack with ${what} is refused, not unpacked unverified`,
+    scratch(async (dir) => {
+      const r = modpackTree(dir, ["1.21.1", "Fabric"], hashes);
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, /no SHA-1/);
+      assert.match(r.out, /MC_MODPACK_ALLOW_UNVERIFIED=1/);
+      assert.equal(fs.existsSync(r.zip), false);
+      assert.equal(r.manifest, null);
+    }),
+  );
+}
+
+test(
+  "a server pack without a SHA-1 is accepted when the admin opts in",
+  scratch(async (dir) => {
+    const r = modpackTree(dir, ["1.21.1", "Fabric"], [], { env: { MC_MODPACK_ALLOW_UNVERIFIED: "1" } });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(fs.readFileSync(r.zip, "utf8"), "PACK");
+    assert.match(r.out, /without verification/);
+  }),
+);
+
+// ── a connection that never answers ──
+
+const stallMessage = (host) =>
+  new RegExp(`${host.replaceAll(".", "\\.")} did not answer.*Check the internet connection and run setup again`);
+
+for (const step of ["", "/files/1", "/files/2"]) {
+  test(
+    `a stalled CurseForge request (mods/123${step}) ends with a message naming the host`,
+    scratch(async (dir) => {
+      const url = `https://api.curseforge.com/v1/mods/123${step}`;
+      const r = modpackTree(dir, [], [], { overrides: { [url]: { stall: true } } });
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, stallMessage("api.curseforge.com"));
+    }),
+  );
+}
+
+test(
+  "a stalled Modrinth request fails the mod with a message naming the host",
+  scratch(async (dir) => {
+    const t = setupTree(dir, { [`${API}/project/sodium/version`]: { stall: true } });
+    const r = t.run(["sodium"]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, stallMessage("api.modrinth.com"));
+  }),
+);
+
+const MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+const META = "https://piston-meta.mojang.com/v1/packages/x/1.21.5.json";
+const INSTALLERS = "https://meta.fabricmc.net/v2/versions/installer";
+const manifestEntry = { json: { latest: { release: "1.21.5" }, versions: [{ id: "1.21.5", url: META }] } };
+
+function serverInstall(dir, useFabric, table) {
+  for (const sub of [["src", "setup", "download"], ["src", "scripts", "update", "lib"], ["src", "vanilla", "download"]]) {
+    fs.cpSync(path.join(REPO, ...sub), path.join(dir, ...sub), { recursive: true, filter: (src) => !src.includes("node_modules") });
+  }
+  fs.mkdirSync(path.join(dir, "src", "scripts", "common"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "variables.json"),
+    JSON.stringify({ JAVA: { SERVER: { VANILLA: { VERSION: "1.21.5", SNAPSHOT: false, USE_FABRIC: useFabric, MODS: {} } } } }),
+  );
+  const stub = path.join(dir, "stub.json");
+  fs.writeFileSync(stub, JSON.stringify(table));
+  const res = spawnSync(process.execPath, [path.join(dir, "src", "vanilla", "download", "download_server.js")], {
+    encoding: "utf8",
+    env: { ...process.env, NODE_OPTIONS: `--require ${STUB.split(path.sep).join("/")}`, AXIOS_STUB_FILE: stub },
+  });
+  return { code: res.status, out: res.stdout + res.stderr };
+}
+
+for (const [what, useFabric, host, table] of [
+  ["version manifest", false, "piston-meta.mojang.com", { [MANIFEST]: { stall: true } }],
+  ["version metadata", false, "piston-meta.mojang.com", { [MANIFEST]: manifestEntry, [META]: { stall: true } }],
+  ["Fabric installer list", true, "meta.fabricmc.net", { [MANIFEST]: manifestEntry, [INSTALLERS]: { stall: true } }],
+]) {
+  test(
+    `a stalled ${what} request stops the server download with a message naming the host`,
+    scratch(async (dir) => {
+      const r = serverInstall(dir, useFabric, table);
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, stallMessage(host));
+    }),
+  );
+}
+
+test(
+  "the Java version lookup sets the shared timeout on both of its requests",
+  scratch(async () => {
+    const { getJavaVersionFor, REQUEST_TIMEOUT_MS } = require("../../src/setup/download/download_utils.js");
+    const seen = [];
+    axios.get = async (url, options) => {
+      seen.push(options?.timeout);
+      return { data: url === MANIFEST ? manifestEntry.json : { javaVersion: { majorVersion: 21 } } };
+    };
+    assert.equal(await getJavaVersionFor("1.21.5"), "21");
+    assert.ok(REQUEST_TIMEOUT_MS > 0, "a shared timeout constant");
+    assert.deepEqual(seen, [REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS]);
   }),
 );

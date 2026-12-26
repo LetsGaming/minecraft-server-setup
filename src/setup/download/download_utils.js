@@ -6,6 +6,20 @@ const { assertHttps, httpsOnlyRedirect } = require("../../scripts/update/lib/dow
 
 const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
+/** For API and metadata calls; axios itself never times out. */
+const REQUEST_TIMEOUT_MS = 15_000;
+const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
+
+/** axios.get for an API or metadata call, with a timeout whose error names the host. */
+async function apiGet(url, config = {}) {
+  try {
+    return await axios.get(url, { timeout: REQUEST_TIMEOUT_MS, ...config });
+  } catch (err) {
+    if (!TIMEOUT_CODES.has(err?.code)) throw err;
+    throw new Error(`${new URL(url).host} did not answer in time. Check the internet connection and run setup again.`);
+  }
+}
+
 function createDownloadDir(dir) {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -231,7 +245,7 @@ let _manifestCache = null;
 
 async function fetchManifest(config = {}) {
   if (_manifestCache) return _manifestCache;
-  const resp = await axios.get(MANIFEST_URL, config);
+  const resp = await apiGet(MANIFEST_URL, config);
   _manifestCache = resp.data;
   return _manifestCache;
 }
@@ -269,7 +283,7 @@ async function getVersionInfo(requestedVersion, allowSnapshot = false) {
  */
 async function getJavaVersionFor(mcVersion) {
   const { metadataUrl } = await getVersionInfo(mcVersion);
-  const metaResp = await axios.get(metadataUrl);
+  const metaResp = await apiGet(metadataUrl);
   const meta = metaResp.data;
 
   if (meta.javaVersion && meta.javaVersion.majorVersion) {
@@ -327,4 +341,6 @@ module.exports = {
   saveGameVersion,
   saveModLoader,
   fetchManifest,
+  apiGet,
+  REQUEST_TIMEOUT_MS,
 };

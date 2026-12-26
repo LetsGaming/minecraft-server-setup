@@ -168,6 +168,19 @@ test_name_collision_picks_next_and_corrects() (
   rm -rf "$d"
 )
 
+test_a_system_service_name_is_not_offered_as_an_instance_name() (
+  setup_each
+  local d; d="$(mktemp -d)"
+  export HOME="$d/home" SYSTEMD_UNIT_DIR="$d/units" SHIM_LOG="$d/shim.log" SYSTEMCTL_SHIM_UNITS="cron.service"
+  mkdir -p "$HOME" "$SYSTEMD_UNIT_DIR"
+  cp "$HERE/shims/systemctl" "$SHIM_BIN/"
+  chmod +x "$SHIM_BIN/systemctl"
+  choose_instance_name cron mc
+  assert_eq "cron-2" "$CHOSEN_INSTANCE_NAME" "a free name is chosen"
+  assert_contains "$(corrections_render)" "the name cron is already in use" "the taken name is named"
+  rm -rf "$d" "$SHIM_BIN/systemctl"
+)
+
 test_pretouch_off_for_small_heap() {
   assert_eq "false" "$(heap_pretouch 1024)" "1024"
   assert_eq "false" "$(heap_pretouch 4095)" "4095"

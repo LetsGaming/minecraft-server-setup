@@ -61,11 +61,26 @@ detect_local_ip() {
   ip route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}'
 }
 
+# True when systemd knows <name>.service and it is not a server unit of this
+# suite (screen session <name>, or the graceful stop of scripts/<name>). Writing
+# our unit under such a name would override it.
+detect_foreign_unit() { # name
+  local name="$1"
+  local file="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/$name.service"
+  if [ -e "$file" ]; then
+    ! grep -qE "^ExecStart=/usr/bin/screen -DmS $name |^ExecStop=.*/scripts/$name/common/graceful_stop\.sh" "$file" 2>/dev/null
+    return
+  fi
+  # list-unit-files exits 0 on some systemd versions even when it lists nothing.
+  systemctl list-unit-files "$name.service" --no-legend 2>/dev/null | grep -q .
+}
+
 detect_instance_exists() { # name target_dir_name
   local name="$1" target="$2"
   [ -e "$HOME/$target/instances/$name" ] ||
     [ -e "$HOME/$target/scripts/$name" ] ||
-    [ -e "${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/$name.service" ]
+    [ -e "${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/$name.service" ] ||
+    detect_foreign_unit "$name"
 }
 
 detect_free_instance_name() { # base target_dir_name
