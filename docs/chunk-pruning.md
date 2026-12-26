@@ -89,7 +89,7 @@ from directory listings, without reading a chunk.
 ```
 node prune-chunks.js --dimensions                 names and region counts, reads no chunk
 node prune-chunks.js --scan [--params=<json> | --params-file=<path> | --params-stdin]
-node prune-chunks.js --apply --plan=<id> --backup=<archive> [--allow-unknown-spawn] [--time-budget=<seconds>]
+node prune-chunks.js --apply --plan=<id> --backup=<archive> [--allow-unknown-spawn] [--allow-unreadable] [--time-budget=<seconds>]
 node prune-chunks.js --settings=get | set --params=<json>
 node prune-chunks.js --status                     engine version, an unfinished delete
 ```

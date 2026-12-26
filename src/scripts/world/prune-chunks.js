@@ -10,7 +10,7 @@
  *   node prune-chunks.js --inspect --plan=<id> --dimension=<id> --cx=<n> --cz=<n>   one chunk, in full
  *   node prune-chunks.js --dimensions             (names and region counts, no chunk is read)
  *   node prune-chunks.js --scan   [--params=<json> | --params-file=<path> | --params-stdin] [--profile] [--no-cache] [--workers=<n>]
- *   node prune-chunks.js --apply  --plan=<id> --backup=<archive> [--allow-unknown-spawn] [--workers=<n>] [--time-budget=<seconds>]
+ *   node prune-chunks.js --apply  --plan=<id> --backup=<archive> [--allow-unknown-spawn] [--allow-unreadable] [--workers=<n>] [--time-budget=<seconds>]
  *   node prune-chunks.js --settings=get
  *   node prune-chunks.js --settings=set --params=<json>
  *
@@ -24,7 +24,9 @@
  * and pass --backup=<archive> (or set MC_PRUNE_BACKUP). The archive must exist,
  * be a non-empty .tar.zst or .tar.gz inside the backups folder, and be at most
  * a day old. A plan made while level.dat was unreadable is refused unless
- * --allow-unknown-spawn is given: its spawn protection is a guess.
+ * --allow-unknown-spawn is given: its spawn protection is a guess. An apply is
+ * also refused when a player file or the forced-chunk file cannot be read,
+ * unless --allow-unreadable is given.
  */
 
 const fs = require("fs");
@@ -315,7 +317,7 @@ async function warmTouched(serverPath, plan, workers) {
 async function main() {
   const args = parseArgs({
     flags: { params: null, "params-file": null, plan: null, settings: null, workers: null, "time-budget": null, dimension: null, cx: null, cz: null, rx: null, rz: null, backup: null },
-    boolFlags: ["status", "scan", "apply", "json", "profile", "no-cache", "dimensions", "params-stdin", "inspect", "tile", "allow-unknown-spawn"],
+    boolFlags: ["status", "scan", "apply", "json", "profile", "no-cache", "dimensions", "params-stdin", "inspect", "tile", "allow-unknown-spawn", "allow-unreadable"],
   });
   const vars = loadVariables(path.join(SCRIPTS_DIR, "common", "variables.txt"), { optional: true });
 
@@ -458,6 +460,7 @@ async function main() {
         cacheDir: CACHE_DIR,
         reread,
         allowUnknownSpawn: args.bool("allow-unknown-spawn"),
+        allowUnreadable: args.bool("allow-unreadable"),
         timeBudgetMs: Number.isFinite(budget) && budget > 0 ? budget * 1000 : 0,
         onProgress: progressApply(),
       });
@@ -465,9 +468,10 @@ async function main() {
       out({ ok: true, ...res });
     } catch (err) {
       // Refused before anything was deleted: nothing new is half done.
-      if (["plan_stale", "plan_invalid", "spawn_unknown"].includes(err.code)) restoreJournal(previous);
+      const refusals = ["plan_stale", "plan_invalid", "spawn_unknown", "player_data_unreadable", "forced_chunks_unreadable"];
+      if (refusals.includes(err.code)) restoreJournal(previous);
       else writeJournal({ state: "failed", plan: id, startedAt, error: err.message, code: err.code ?? null, ...(previous ? { earlier } : {}) });
-      fail(["plan_stale", "plan_invalid", "spawn_unknown", "time_budget"].includes(err.code) ? err.code : "apply_failed", err.message);
+      fail([...refusals, "time_budget"].includes(err.code) ? err.code : "apply_failed", err.message);
     }
     return;
   }

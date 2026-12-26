@@ -715,6 +715,12 @@ function planHash(plan) {
  *
  * @param {{serverPath: string, plan: object, tolerance?: number, onProgress?: Function}} args
  */
+/** Scan warnings that stop an apply: warning -> [error code, message]. */
+const UNREADABLE_REFUSALS = {
+  player_files_unreadable: ["player_data_unreadable", "A player file could not be read, so the area around that player is not protected."],
+  forced_chunks_unreadable: ["forced_chunks_unreadable", "The forced-chunk file could not be read, so forced chunks are not protected."],
+};
+
 function applyPlan({
   serverPath,
   plan,
@@ -724,6 +730,7 @@ function applyPlan({
   reread: rereadOverride = null,
   timeBudgetMs = 0,
   allowUnknownSpawn = false,
+  allowUnreadable = false,
 }) {
   if (!plan || typeof plan.hash !== "string" || planHash(plan) !== plan.hash) {
     const err = new Error("The plan does not match its own hash.");
@@ -741,6 +748,16 @@ function applyPlan({
   if (!allowUnknownSpawn && (plan.warnings?.includes("spawn_unknown") || fresh.plan.warnings.includes("spawn_unknown"))) {
     const err = new Error("The world spawn could not be read from level.dat, so its protection is a guess.");
     err.code = "spawn_unknown";
+    throw err;
+  }
+
+  // Player positions and forced chunks protect their surroundings. When they
+  // cannot be read, that protection is missing and the delete cannot be undone.
+  const unreadable = [...(plan.warnings ?? []), ...fresh.plan.warnings].find((w) => Object.hasOwn(UNREADABLE_REFUSALS, w));
+  if (unreadable && !allowUnreadable) {
+    const [code, message] = UNREADABLE_REFUSALS[unreadable];
+    const err = new Error(`${message} Repair or remove the damaged file, or pass --allow-unreadable to delete anyway.`);
+    err.code = code;
     throw err;
   }
 

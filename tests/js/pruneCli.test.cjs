@@ -408,6 +408,16 @@ test("--apply refuses a plan whose spawn was unknown, and --allow-unknown-spawn 
   assert.equal(allowed.last.deletedChunks, 3);
 }));
 
+test("--apply refuses unreadable forced chunks, and --allow-unreadable overrides", withSetup((s) => {
+  fx.writeForcedChunks(s.server.worldDir, [], { format: "corrupt" });
+  const { last: scan } = s.run(["--scan", `--params=${JSON.stringify(LEAN)}`]);
+  const refused = s.run(["--apply", `--plan=${scan.id}`, `--backup=${s.backup}`]);
+  assert.equal(refused.last.code, "forced_chunks_unreadable");
+  assert.match(refused.last.error, /--allow-unreadable/);
+  const allowed = s.run(["--apply", `--plan=${scan.id}`, `--backup=${s.backup}`, "--allow-unreadable"]);
+  assert.equal(allowed.last.ok, true, allowed.stderr);
+}));
+
 // ── the journal of an unfinished apply ──
 
 test("a refusal before anything is deleted leaves an earlier unfinished-apply note as it was", withSetup((s) => {

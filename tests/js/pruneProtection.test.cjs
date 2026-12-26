@@ -124,6 +124,32 @@ test("an unreadable player file is a warning, not a silent skip", withServer((s)
   assert.ok(r.plan.warnings.includes("player_files_unreadable"));
 }));
 
+// ── applying with unreadable protection data ──
+
+const UNREADABLE = [
+  ["player_data_unreadable", (s) => fx.writePlayer(s.worldDir, "dddd", { x: 0, z: 0, corrupt: true })],
+  ["forced_chunks_unreadable", (s) => fx.writeForcedChunks(s.worldDir, [], { format: "corrupt" })],
+];
+
+for (const [code, damage] of UNREADABLE) {
+  test(`apply refuses with ${code} and deletes nothing unless the override is given`, withServer((s) => {
+    row(s);
+    damage(s);
+    const { plan: p } = plan.scanWorld({ serverPath: s.dir, params: LEAN });
+    assert.throws(() => plan.applyPlan({ serverPath: s.dir, plan: p }), (e) => e.code === code);
+    assert.equal(region.occupiedSlots(region.readHeader(fs.readFileSync(s.regionFile(null, "region", 0, 0)))).length, 4, "nothing deleted");
+    const res = plan.applyPlan({ serverPath: s.dir, plan: p, allowUnreadable: true });
+    assert.equal(res.deletedChunks, 4);
+  }));
+}
+
+test("player data that became unreadable after the scan also stops the apply", withServer((s) => {
+  row(s);
+  const { plan: p } = plan.scanWorld({ serverPath: s.dir, params: LEAN });
+  fx.writePlayer(s.worldDir, "dddd", { x: 0, z: 0, corrupt: true });
+  assert.throws(() => plan.applyPlan({ serverPath: s.dir, plan: p }), (e) => e.code === "player_data_unreadable");
+}));
+
 // ── oversized NBT files ──
 
 const OVER_CAP = 64 * 1024 * 1024;
