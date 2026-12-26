@@ -113,7 +113,7 @@ test_default_route_declined_changes_nothing() {
   local out
   out="$(drive default $'n\n')"
   assert_contains "$out" "rc=0" "exit 0"
-  assert_contains "$out" "Nothing was changed." "says so"
+  assert_contains "$out" "System packages may have been installed; nothing else was changed." "says so"
   assert_missing "$T/repo/variables.json" "no config"
 }
 
@@ -231,7 +231,7 @@ test_cancelled_guided_changes_nothing() {
   local out
   out="$(drive guided "")"
   assert_contains "$out" "rc=0" "exit 0"
-  assert_contains "$out" "Nothing was changed." "says so"
+  assert_contains "$out" "System packages may have been installed; nothing else was changed." "says so"
   assert_missing "$T/repo/variables.json" "no config"
 }
 

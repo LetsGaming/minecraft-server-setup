@@ -232,7 +232,9 @@ run_setup_steps() {
 }
 
 run_optional_setup() {
-  if [ "$NO_SERVICE" = false ]; then
+  if [ "${HOST_HAS_SYSTEMD:-true}" != true ]; then
+    warn "Skipping systemd service creation: systemd is not running on this computer."
+  elif [ "$NO_SERVICE" = false ]; then
     log "Creating systemd service..."
     run_or_echo "bash \"$SCRIPT_DIR/src/setup/management/create_service.sh\""
   else
@@ -255,8 +257,12 @@ run_optional_setup() {
 
   # --y skips the prompt, so ENABLED in variables.json is re-checked here.
   if [ "$SETUP_API_SERVER" = true ] || api_server_enabled_in_config; then
-    log "Setting up minecraft-bot API wrapper service..."
-    setup_api_wrapper
+    if [ "${HOST_HAS_SYSTEMD:-true}" != true ]; then
+      warn "Skipping API wrapper setup: it runs as a systemd service, and systemd is not running on this computer."
+    else
+      log "Setting up minecraft-bot API wrapper service..."
+      setup_api_wrapper
+    fi
   else
     warn "Skipping API wrapper setup (use --api-server or set API_SERVER.ENABLED=true)."
   fi
@@ -343,10 +349,10 @@ _rollback_path_ok() {
 }
 
 run_rollback() {
-  warn "Setup failed — rolling back what this run changed..."
+  warn "Setup failed, rolling back what this run changed..."
 
   if [[ "$_ROLLBACK_ARMED" != true ]]; then
-    warn "Nothing was recorded before the failure — leaving everything in place."
+    warn "Nothing was recorded before the failure, leaving everything in place."
     warn "You may need to clean up manually."
     return 0
   fi
@@ -442,7 +448,7 @@ run_cleanup() {
   # These files are written into the source tree during setup and contain
   # secrets (RCON password, API key, CurseForge key). They have already been
   # copied into the deployed instance dir, so remove the source-tree copies on
-  # the success path too — previously only run_rollback removed variables.txt,
+  # the success path too; previously only run_rollback removed variables.txt,
   # leaving secrets in the working tree after a successful run.
   run_or_echo "sudo rm -f \"$SCRIPT_DIR/src/scripts/common/variables.txt\""
   run_or_echo "sudo rm -rf \"$SCRIPT_DIR/src/scripts/common/downloaded_versions.json\""
@@ -458,24 +464,42 @@ run_cleanup() {
   _PRE_API_CONFIG_COPY=""
 }
 
+# How to start this instance by hand. Without a service, the management start.sh
+# (which calls systemctl) does not apply.
+_print_start_commands() { # instance target-dir
+  local base="$MAIN_DIR/$2"
+  if [ "$NO_SERVICE" = true ]; then
+    echo "  cd $base/instances/$1 && screen -S $1 -dm bash start.sh"
+    echo "Attach to its console with:"
+    echo "  screen -r $1"
+  else
+    echo "  bash $base/scripts/$1/start.sh"
+    echo "Or use the systemd service with:"
+    echo "  sudo systemctl start $1.service"
+  fi
+}
+
 maybe_start_server() {
   # Read instance/target names from variables.json for display purposes
   local instance_name target_dir
   instance_name=$(node -e "console.log(require('$SCRIPT_DIR/variables.json').INSTANCE_NAME)")
   target_dir=$(node -e "console.log(require('$SCRIPT_DIR/variables.json').TARGET_DIR_NAME)")
 
-  if [ "$NO_START" = false ]; then
+  # An earlier run, or the admin, may have accepted it in eula.txt already.
+  local eula_file="$MAIN_DIR/$target_dir/instances/$instance_name/eula.txt" accepted=false
+  if [ "$EULA" = true ] || grep -qi '^eula=true' "$eula_file" 2> /dev/null; then accepted=true; fi
+
+  if [ "$accepted" != true ]; then
+    echo
+    warn "The server was not started: the Minecraft EULA (https://aka.ms/MinecraftEULA) is not accepted."
+    echo "To accept it, set eula=true in $eula_file,"
+    echo "or run the setup again: bash $SCRIPT_DIR/main.sh --agree-eula"
+    echo "Then start the server with:"
+    _print_start_commands "$instance_name" "$target_dir"
+  elif [ "$NO_START" = false ]; then
     if sudo -v &>/dev/null; then
       log "Starting the server..."
-      if run_or_echo "NO_SERVICE=\"$NO_SERVICE\" bash \"$SCRIPT_DIR/src/setup/management/start_server.sh\""; then
-        if [ "$EULA" = false ]; then
-          echo
-          warn "Server started but EULA not yet accepted."
-          echo "Attach to the server with:"
-          echo "  screen -r $instance_name"
-          echo "Then type 'I agree' and press Enter."
-        fi
-      else
+      if ! run_or_echo "NO_SERVICE=\"$NO_SERVICE\" bash \"$SCRIPT_DIR/src/setup/management/start_server.sh\""; then
         warn "The server did not start (see above). Setup itself finished."
       fi
     else
@@ -485,12 +509,30 @@ maybe_start_server() {
   else
     log "Server will not be started (--no-start)."
     echo "You can start it manually with:"
-    echo "  bash $HOME/$target_dir/scripts/$instance_name/start.sh"
-    if [ "$NO_SERVICE" = false ]; then
-      echo "Or use the systemd service with:"
-      echo "  sudo systemctl start $instance_name.service"
-    fi
+    _print_start_commands "$instance_name" "$target_dir"
   fi
+}
+
+# Printed at the end of a setup on a host where systemd is not running.
+print_no_systemd_notice() {
+  resolve_instance_vars
+  local restart_enabled
+  restart_enabled=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.RESTART_SCHEDULE?.ENABLED || false)" 2> /dev/null || true)
+  echo
+  warn "systemd is not running on this computer, so no service was created."
+  echo "These do not work here, because they use systemctl:"
+  echo "  start.sh, shutdown.sh, restart.sh, smart_restart.sh, rollback.sh"
+  echo "  manage.sh start, stop and restart"
+  echo "  restores and updates cannot stop or start the server themselves"
+  if [ "$restart_enabled" = true ]; then
+    echo "  the scheduled restart: its cron job runs smart_restart.sh, which cannot restart the server"
+  fi
+  echo "Start the server with:"
+  NO_SERVICE=true _print_start_commands "$INSTANCE_NAME" "$TARGET_DIR_NAME"
+  echo "To stop it, type stop in that console. If start.sh then announces a restart, press Ctrl+C."
+  echo "The server does not start by itself after a reboot."
+  echo "The backup and restart jobs are cron jobs and run only while cron runs. A container or"
+  echo "WSL may not start cron by itself: sudo service cron start"
 }
 
 # ── Preflight validation (--check mode) ──
@@ -506,6 +548,7 @@ run_preflight_check() {
   echo "[CHECK] Validating variables.json..."
   if node -e "require('$SCRIPT_DIR/src/setup/common/loadVariables')()" 2>/dev/null; then
     echo "  ✓ variables.json is valid"
+    resolve_instance_vars
   else
     echo "  ✗ variables.json validation failed"
     node -e "require('$SCRIPT_DIR/src/setup/common/loadVariables')()" 2>&1 | sed 's/^/    /'
@@ -528,7 +571,7 @@ run_preflight_check() {
   if [ -d "$SCRIPT_DIR/node_modules" ]; then
     echo "  ✓ node_modules present"
   else
-    echo "  ✗ node_modules not found — run 'npm install'"
+    echo "  ✗ node_modules not found: run 'npm install'"
     errors=$((errors + 1))
   fi
 
@@ -576,7 +619,7 @@ run_preflight_check() {
   local avail_gb
   avail_gb=$(df -BG "$HOME" | tail -1 | awk '{print $4}' | tr -d 'G')
   if (( avail_gb < 5 )); then
-    echo "  ✗ Only ${avail_gb}GB available — need at least 5GB"
+    echo "  ✗ Only ${avail_gb}GB available, need at least 5GB"
     errors=$((errors + 1))
   else
     echo "  ✓ ${avail_gb}GB available"
@@ -621,28 +664,30 @@ run_preflight_check() {
       echo "  ⚠ API_SERVER enabled but no API_KEY set (the wrapper will refuse to start)"
       warnings=$((warnings + 1))
     elif [[ "$api_key" == "replace-with-a-long-random-secret" ]]; then
-      echo "  ✗ API_KEY is still the example's placeholder — generate one: openssl rand -hex 32"
+      echo "  ✗ API_KEY is still the example's placeholder: generate one: openssl rand -hex 32"
       warnings=$((warnings + 1))
     elif [[ ${#api_key} -lt 32 ]]; then
-      echo "  ⚠ API_KEY is shorter than 32 characters — the wrapper will refuse to start (openssl rand -hex 32)"
+      echo "  ⚠ API_KEY is shorter than 32 characters: the wrapper will refuse to start (openssl rand -hex 32)"
       warnings=$((warnings + 1))
     else
       echo "  ✓ API server enabled (port $api_port, key configured)"
     fi
     # Check that node is available (required to run the wrapper)
     if ! command -v node &>/dev/null; then
-      echo "  ✗ node not found — required to run the API wrapper"
+      echo "  ✗ node not found, required to run the API wrapper"
       errors=$((errors + 1))
     fi
   else
     echo "  ✓ API server disabled (set API_SERVER.ENABLED=true to enable)"
   fi
 
-  # 10. Retired web interface — warn if its service is left over
+  # 10. Retired web interface: warn if its service is left over
   echo "[CHECK] Retired web interface..."
-  if systemctl list-unit-files "${TARGET_DIR_NAME}-manager.service" &>/dev/null; then
+  if [[ -z "${TARGET_DIR_NAME:-}" ]]; then
+    echo "  - skipped (needs a valid variables.json)"
+  elif systemctl list-unit-files "${TARGET_DIR_NAME}-manager.service" &>/dev/null; then
     echo "  ! ${TARGET_DIR_NAME}-manager.service still exists"
-    echo "    Run migrate.sh, or remove it by hand — see docs/retiring-web-interface.md"
+    echo "    Run migrate.sh, or remove it by hand: see docs/retiring-web-interface.md"
   fi
 
   # Summary

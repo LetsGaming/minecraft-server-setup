@@ -147,12 +147,20 @@ ensure_prerequisites() { # route
       ;;
   esac
 
-  if sudo systemctl is-active --quiet cron; then
+  if [ -d "${MC_SETUP_SYSTEMD_DIR:-/run/systemd/system}" ]; then
+    if sudo systemctl is-active --quiet cron; then
+      echo "cron service is running."
+    else
+      echo "cron service is not running. Starting it now..."
+      _prereq_run "sudo systemctl start cron"
+      _prereq_run "sudo systemctl enable cron"
+    fi
+  elif sudo service cron status > /dev/null 2>&1; then
     echo "cron service is running."
   else
     echo "cron service is not running. Starting it now..."
-    _prereq_run "sudo systemctl start cron"
-    _prereq_run "sudo systemctl enable cron"
+    _prereq_run "sudo service cron start" ||
+      echo "[WARN] cron did not start. Scheduled jobs do not run until you start it: sudo service cron start"
   fi
 
   echo "Installing Node.js packages..."

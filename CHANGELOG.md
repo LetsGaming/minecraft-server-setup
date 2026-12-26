@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Debian and Ubuntu hosts without a running systemd (containers, WSL) can be set up again: backups run from cron, no service is created, and setup lists what does not work there.
+- Setup no longer starts the server when the EULA is not accepted; it says how to accept it and how to start afterwards. Ctrl+C rolls back once. `--help` works without sudo and lists the options in a fixed order. The wizard checks disk space and an existing configuration before it installs packages.
 - An upgrade that is interrupted or crashes ends with a result line that says whether the server is stopped and which backup to restore. World files that unpack to more than 64 MiB are reported as unreadable.
 - A server update stops with a clear message for a server type it cannot install (Forge, NeoForge) instead of installing the vanilla server over it, and a Fabric server pack is updated as Fabric.
 - Adding a mod installs the dependencies of its dependencies too, and a dependency that cannot be installed fails the command and names the chain.

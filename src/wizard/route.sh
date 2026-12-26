@@ -57,7 +57,11 @@ _wizard_guard_config() {
   fi
 }
 
+_WIZARD_DISK_CHECKED=false
+
 _wizard_check_disk() {
+  [ "$_WIZARD_DISK_CHECKED" != true ] || return 0
+  _WIZARD_DISK_CHECKED=true
   local free
   if ! free="$(detect_disk_free_gb "$HOME")"; then
     ui_notice warning "Could not check the free disk space in $HOME; make sure at least $WIZARD_MIN_FREE_GB GB is free."
@@ -69,8 +73,15 @@ _wizard_check_disk() {
   fi
 }
 
+# The checks that can end a wizard route and need no Node.js, so main.sh runs them
+# before anything is installed.
+wizard_precheck() {
+  _wizard_guard_config
+  _wizard_check_disk
+}
+
 _wizard_nothing_changed() {
-  echo "Nothing was changed."
+  echo "Setup stopped. System packages may have been installed; nothing else was changed."
   exit 0
 }
 

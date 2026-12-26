@@ -210,4 +210,26 @@ test_failed_nodesource_download_leaves_no_temp_script() {
   assert_not_logged "sudo -E bash" "the script is not run"
 }
 
+test_cron_is_started_without_systemd() {
+  new_env apt sudo curl screen unzip cron jq rsync zstd setfacl ss node npm
+  shim_node v20.1.0
+  printf '#!/bin/bash\necho "sudo $*" >> "$SHIM_LOG"\ncase "$1 $2 $3" in "systemctl "*|"service cron status") exit 1 ;; esac\nexit 0\n' > "$BIN/sudo"
+  local out
+  out="$(MC_SETUP_SYSTEMD_DIR="$T/none" in_env ensure_prerequisites power)"
+  assert_contains "$out" "rc=0" "setup goes on"
+  assert_logged "sudo service cron start" "cron is started through service"
+  assert_not_logged "systemctl" "systemctl is not called"
+}
+
+test_a_cron_that_cannot_start_without_systemd_only_warns() {
+  new_env apt curl screen unzip cron jq rsync zstd setfacl ss node npm
+  shim_node v20.1.0
+  printf '#!/bin/bash\necho "sudo $*" >> "$SHIM_LOG"\n[ "$1" = service ] && exit 1\nexit 0\n' > "$BIN/sudo"
+  chmod +x "$BIN/sudo"
+  local out
+  out="$(MC_SETUP_SYSTEMD_DIR="$T/none" in_env ensure_prerequisites power)"
+  assert_contains "$out" "rc=0" "setup goes on"
+  assert_contains "$out" "sudo service cron start" "says what to run"
+}
+
 run_tests

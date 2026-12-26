@@ -49,12 +49,20 @@ declare -A ARG_VALUE_OPTS=(
   ["--instance-name"]="INSTANCE_NAME_FLAG|Name of the server instance on the Default route (default: server)"
 )
 
+# The order --help prints the flags in.
+ARG_ORDER=(
+  --default --guided --y --check --dry-run --verbose
+  --agree-eula --no-start --no-service --no-backup --instance-name
+  --modpack --api-server --allow-nodesource
+  --mirror-source --mirror-target --mirror-remote --mirror-seed --mirror-no-permissions
+)
+
 # Run lifecycle
 check_root
-require_sudo
 set_environment
 
 parse_args "$@"
+require_sudo
 export ALLOW_NODESOURCE DRY_RUN SCRIPT_DIR
 
 # Check-only mode: validate and exit
@@ -77,10 +85,15 @@ if [ "$ROUTE" = power ]; then
   ensure_variables_json
   ensure_prerequisites power
 else
+  wizard_precheck
   ensure_prerequisites "$ROUTE"
 fi
 # download_packages.sh runs later as a subprocess; this makes its own call a no-op.
 export PREREQS_DONE
+
+# Set before the questions, so that no service is offered, and again after them:
+# --y switches it back on.
+[ "$HOST_HAS_SYSTEMD" = true ] || NO_SERVICE=true
 
 if [ "$ROUTE" != power ]; then
   run_wizard "$ROUTE"
@@ -90,6 +103,7 @@ if [ "$ROUTE" = power ]; then
   set_flags_from_defaults "$@"
   prompt_for_flags
 fi
+[ "$HOST_HAS_SYSTEMD" = true ] || NO_SERVICE=true
 
 mirror_flags_apply
 
@@ -105,7 +119,8 @@ _rollback_if_needed() {
   fi
 }
 trap '_rollback_if_needed' EXIT
-trap '_rollback_if_needed; exit 130' INT
+# The EXIT trap does the rollback.
+trap 'exit 130' INT
 
 run_server_setup
 run_post_mod_config
@@ -119,4 +134,7 @@ maybe_start_server
 
 if [ "$ROUTE" != power ]; then
   final_screen
+fi
+if [ "$HOST_HAS_SYSTEMD" != true ]; then
+  print_no_systemd_notice
 fi

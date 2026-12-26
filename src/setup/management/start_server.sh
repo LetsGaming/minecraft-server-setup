@@ -40,11 +40,14 @@ if [ ! -f "$INSTANCE_START" ]; then
   exit 1
 fi
 
+# start.sh names the server jar relative to the instance folder.
+INSTANCE_DIR="$(dirname "$INSTANCE_START")"
+cd "$INSTANCE_DIR"
 sudo -u "$USER" screen -S "$INSTANCE_NAME" -dm bash "$INSTANCE_START"
 sleep 3
 if ! session_alive; then
   echo "The server did not stay up: its screen session '$INSTANCE_NAME' is gone after 3 seconds." >&2
-  echo "Run it in the foreground to see why: bash $INSTANCE_START" >&2
+  echo "Run it in the foreground to see why: cd $INSTANCE_DIR && bash start.sh" >&2
   exit 1
 fi
 echo "Server started in screen session '$INSTANCE_NAME'."

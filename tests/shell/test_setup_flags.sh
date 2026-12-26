@@ -164,4 +164,49 @@ test_preflight_finds_tools_that_only_live_in_the_sbin_directories() {
   assert_contains "$out" "✓ cron" "a tool outside PATH but in the sbin directories counts as present"
 }
 
+# maybe_start_server in a dry run, so a start would show as the command it runs.
+start_result() { # EULA NO_SERVICE [NO_START]
+  (
+    source "$REPO/src/common/logging.sh"
+    source "$REPO/src/common/setup.sh"
+    sudo() { return 0; }
+    MAIN_DIR="$T/home" HOME="$T/home" DRY_RUN=true NO_START="${3:-false}" EULA="$1" NO_SERVICE="$2"
+    maybe_start_server
+  ) 2>&1
+}
+
+start_env() {
+  setup
+  printf '{ "INSTANCE_NAME": "surv", "TARGET_DIR_NAME": "mc" }\n' > "$T/variables.json"
+}
+
+test_no_eula_means_no_start() {
+  start_env
+  local out
+  out="$(start_result false false)"
+  assert_not_contains "$out" "start_server.sh" "the server is not started"
+  assert_not_contains "$out" "I agree" "no prompt that does not exist"
+  assert_contains "$out" "eula=true in $T/home/mc/instances/surv/eula.txt" "names the file to edit"
+  assert_contains "$out" "main.sh --agree-eula" "or the flag"
+  assert_contains "$out" "bash $T/home/mc/scripts/surv/start.sh" "and how to start afterwards"
+  out="$(start_result false true)"
+  assert_contains "$out" "cd $T/home/mc/instances/surv && screen -S surv -dm bash start.sh" "without a service the start is by screen"
+  assert_not_contains "$out" "scripts/surv/start.sh" "not the systemctl script"
+}
+
+test_an_eula_accepted_earlier_still_starts() {
+  start_env
+  mkdir -p "$T/home/mc/instances/surv"
+  printf 'eula=true\n' > "$T/home/mc/instances/surv/eula.txt"
+  assert_contains "$(start_result false false)" "start_server.sh" "eula.txt counts"
+}
+
+test_no_start_without_a_service_does_not_point_at_systemctl() {
+  start_env
+  local out
+  out="$(start_result true true true)"
+  assert_contains "$out" "screen -S surv -dm bash start.sh" "start by screen"
+  assert_not_contains "$out" "scripts/surv/start.sh" "not the systemctl script"
+}
+
 run_tests

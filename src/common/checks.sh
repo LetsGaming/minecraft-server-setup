@@ -16,10 +16,11 @@ require_sudo() {
   fi
 }
 
+HOST_HAS_SYSTEMD=true
+
 check_platform() {
   local missing="" id id_like
   command -v apt-get > /dev/null 2>&1 || missing="${missing:+$missing, }the apt package manager (apt-get)"
-  [ -d "${MC_SETUP_SYSTEMD_DIR:-/run/systemd/system}" ] || missing="${missing:+$missing, }systemd"
   id="$(detect_os_id)"
   id_like="$(detect_os_id_like)"
   case " ${id,,} ${id_like,,} " in
@@ -28,7 +29,14 @@ check_platform() {
   esac
   if [ -n "$missing" ]; then
     echo "[ERROR] This computer is missing: $missing."
-    echo "This tool supports Debian and Ubuntu with systemd. Nothing was changed."
+    echo "This tool supports Debian and Ubuntu. Nothing was changed."
     exit 1
+  fi
+  if [ ! -d "${MC_SETUP_SYSTEMD_DIR:-/run/systemd/system}" ]; then
+    HOST_HAS_SYSTEMD=false
+    # The job scripts run as their own processes and read this to pick cron.
+    export SYSTEMD_USABLE=false
+    echo "NOTICE: systemd is not running on this computer (a container, or WSL without systemd)."
+    echo "NOTICE: Setup goes on without a service, and scheduled jobs use cron."
   fi
 }

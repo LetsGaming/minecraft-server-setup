@@ -8,6 +8,7 @@ set -e
 #          ["--agree-eula"]="EULA=true|Accept the EULA"
 #        )
 #   2. Call: parse_args "$@"
+# An ARG_ORDER array, when defined, is the order --help lists the flags in.
 
 # Map of arguments to var=value and description
 declare -A ARG_OPTS
@@ -38,8 +39,14 @@ parse_args() {
     case "$1" in
       --help)
         echo "Available options:"
+        local -a order=("${ARG_ORDER[@]}")
+        local width=0
         for key in "${!ARG_DESCRIPTIONS[@]}"; do
-          printf "  %-15s %s (default: %s)\n" "$key" "${ARG_DESCRIPTIONS[$key]}" "${ARG_DEFAULTS[$key]}"
+          [[ " ${order[*]} " == *" $key "* ]] || order+=("$key")
+          (( ${#key} <= width )) || width=${#key}
+        done
+        for key in "${order[@]}"; do
+          printf "  %-*s %s (default: %s)\n" "$width" "$key" "${ARG_DESCRIPTIONS[$key]}" "${ARG_DEFAULTS[$key]}"
         done
         exit 0
         ;;
