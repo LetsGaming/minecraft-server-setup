@@ -22,6 +22,10 @@
  * A mod whose update check failed is reported as "could not be checked" and is
  * never disabled.
  *
+ * A job that is killed (SIGINT, SIGTERM, SIGHUP) or hits an unexpected error
+ * still ends with a result line, which says whether the server is stopped. It
+ * rolls nothing back.
+ *
  * --expect-unavailable is the list of mods a person was shown as unavailable
  * or unchecked. The job refuses to start only if its own check finds a mod
  * with no build that is not on that list.
@@ -85,14 +89,32 @@ function tail(handle, offset) {
   return handle.since(handle.size() < offset ? 0 : offset);
 }
 
+/** Runs one step, then gives way, so a pending signal is handled before the result is acted on. */
+function* step(deps, kind, args) {
+  const result = deps.run(kind, args);
+  yield;
+  return result;
+}
+
+/** Drives a job to its end without ever giving way. */
+function runToEnd(job) {
+  let next = job.next();
+  while (!next.done) next = job.next();
+  return next.value;
+}
+
 /**
  * Starts the server and waits for it to be playable or visibly broken.
  * Returns {ok:true} or {ok:false, reason:"crash_loop"|"timeout"}.
  */
 function startAndWatch(deps, timeoutSeconds) {
+  return runToEnd(watchStart(deps, timeoutSeconds));
+}
+
+function* watchStart(deps, timeoutSeconds) {
   const logOffset = deps.log.size();
   const eventsOffset = deps.events.size();
-  const started = deps.run("ops", ["start"]);
+  const started = yield* step(deps, "ops", ["start"]);
   if (started.code !== 0) return { ok: false, reason: "start_failed" };
 
   const deadline = deps.now() + timeoutSeconds * 1000;
@@ -104,6 +126,7 @@ function startAndWatch(deps, timeoutSeconds) {
     if (READY_PATTERN.test(tail(deps.log, logOffset))) return { ok: true };
     if (deps.now() >= deadline) return { ok: false, reason: "timeout" };
     deps.sleep(POLL_SECONDS);
+    yield;
   }
 }
 
@@ -120,16 +143,8 @@ function parseLines(text) {
   return out;
 }
 
-/**
- * Runs the upgrade. Never throws for an expected failure: the outcome is the
- * returned result (also emitted as the last NDJSON line).
- *
- * @param {Deps} deps
- * @param {{version: string|null, expectUnavailable: string[]|null, countdown: number,
- *          startTimeout: number, prunePlan: string|null}} opts  `version` null
- *   means a prune-only job: no install, no mod handling.
- */
-function runUpgrade(deps, opts) {
+/** The upgrade's steps, one yield after each. */
+function* upgradeSteps(deps, opts) {
   let seq = 0;
   const say = (phase, status, msg, extra = {}) =>
     deps.emit({ seq: ++seq, ts: Math.floor(deps.now() / 1000), phase, status, msg, ...extra });
@@ -142,17 +157,17 @@ function runUpgrade(deps, opts) {
   let archive = null;
   const versionsBefore = deps.readVersionsFile();
 
-  const restartAfterAbort = (why) => {
+  const restartAfterAbort = function* (why) {
     if (!serverStopped) return;
     say("abort", "info", `Starting the server again (${why})`);
-    deps.run("ops", ["start"]);
+    yield* step(deps, "ops", ["start"]);
     serverStopped = false;
   };
 
-  const rollback = (reason) => {
+  const rollback = function* (reason) {
     say("rollback", "running", "Restoring the backup taken for this upgrade");
-    deps.run("ops", ["halt"]);
-    const restored = deps.run("restore", ["--y", "--archive", "--file", deps.archivePath(archive)]);
+    yield* step(deps, "ops", ["halt"]);
+    const restored = yield* step(deps, "restore", ["--y", "--archive", "--file", deps.archivePath(archive)]);
     if (restored.code !== 0) {
       say("rollback", "error", "The restore failed. The server is stopped; restore the backup by hand.", {
         archive,
@@ -160,7 +175,7 @@ function runUpgrade(deps, opts) {
       return finish({ ok: false, rolledBack: false, reason: "rollback_failed", cause: reason, archive });
     }
     deps.writeVersionsFile(versionsBefore);
-    const back = startAndWatch(deps, opts.startTimeout);
+    const back = yield* watchStart(deps, opts.startTimeout);
     say("rollback", back.ok ? "done" : "error", back.ok ? "The previous version is running again" : "Restored, but the server did not report ready");
     return finish({
       ok: false,
@@ -178,7 +193,7 @@ function runUpgrade(deps, opts) {
   if (opts.version) {
     say("plan", "running", `Checking ${opts.version}`);
     // After "--" (S-022): a version can never be read as a flag of update-server.
-    const planRun = deps.run("update", ["--plan", "--json", "--", opts.version]);
+    const planRun = yield* step(deps, "update", ["--plan", "--json", "--", opts.version]);
     plan = parseLines(planRun.stdout).find((l) => "ok" in l);
     if (planRun.code !== 0 || !plan || !plan.ok) {
       say("plan", "error", plan?.error ?? "The plan check failed");
@@ -229,12 +244,13 @@ function runUpgrade(deps, opts) {
         : `The server restarts in ${opts.countdown} seconds to clean up unused chunks.`,
     ]);
     deps.sleep(opts.countdown);
+    yield;
     say("countdown", "done", "Players were warned");
   }
 
   // ── stop ──
   say("stop", "running", "Saving and stopping the server");
-  const stopped = deps.run("ops", ["stop"]);
+  const stopped = yield* step(deps, "ops", ["stop"]);
   if (stopped.code !== 0) {
     say("stop", "error", "The server did not stop. Nothing was changed.");
     return finish({ ok: false, rolledBack: false, reason: "stop_failed" });
@@ -245,11 +261,11 @@ function runUpgrade(deps, opts) {
   // ── backup ──
   say("backup", "running", "Archive backup of the server");
   const before = new Set(deps.listArchives());
-  const backedUp = deps.run("backup", ["--archive", "update"]);
+  const backedUp = yield* step(deps, "backup", ["--archive", "update"]);
   archive = deps.listArchives().find((name) => !before.has(name)) ?? null;
   if (backedUp.code !== 0 || !archive) {
     say("backup", "error", "The backup failed. Nothing was changed.");
-    restartAfterAbort("backup failed");
+    yield* restartAfterAbort("backup failed");
     return finish({ ok: false, rolledBack: false, reason: "backup_failed" });
   }
   say("backup", "done", archive, { archive });
@@ -257,7 +273,7 @@ function runUpgrade(deps, opts) {
   // ── apply ──
   if (opts.version) {
     say("apply", "running", "Installing the new version");
-    const applied = deps.run("update", ["--apply", "--json", "--", opts.version]);
+    const applied = yield* step(deps, "update", ["--apply", "--json", "--", opts.version]);
     const applyLines = parseLines(applied.stdout);
     for (const line of applyLines) {
       if (line.phase) say(`apply.${line.phase}`, "running", line.msg ?? "");
@@ -265,7 +281,7 @@ function runUpgrade(deps, opts) {
     const applyEnd = applyLines.find((l) => "ok" in l);
     if (applied.code !== 0 || !applyEnd || !applyEnd.ok) {
       say("apply", "error", applyEnd?.error ?? "The install failed");
-      return rollback("apply_failed");
+      return yield* rollback("apply_failed");
     }
     // Mods whose update failed are still on their old build (S-014); say so
     // and report them with the ones that had no build at all.
@@ -290,7 +306,7 @@ function runUpgrade(deps, opts) {
   let pruneResult = null;
   if (opts.prunePlan) {
     say("prune", "running", "Deleting unused chunks");
-    const pruned = deps.run("prune", [
+    const pruned = yield* step(deps, "prune", [
       "--apply",
       `--plan=${opts.prunePlan}`,
       `--backup=${deps.archivePath(archive)}`,
@@ -300,7 +316,7 @@ function runUpgrade(deps, opts) {
     pruneResult = parseLines(pruned.stdout).find((l) => "ok" in l) ?? null;
     if (pruned.code !== 0 || !pruneResult || !pruneResult.ok) {
       say("prune", "error", pruneResult?.error ?? "The prune failed. The whole job is rolled back.");
-      return rollback(pruneResult?.code === "plan_stale" ? "prune_stale" : pruneResult?.code === "time_budget" ? "prune_timeout" : "prune_failed");
+      return yield* rollback(pruneResult?.code === "plan_stale" ? "prune_stale" : pruneResult?.code === "time_budget" ? "prune_timeout" : "prune_failed");
     }
     say("prune", "done", `${pruneResult.deletedChunks} chunks deleted`, {
       deletedChunks: pruneResult.deletedChunks,
@@ -314,7 +330,7 @@ function runUpgrade(deps, opts) {
 
   // ── start, first try: every mod as it is ──
   say("start", "running", "Starting the new version");
-  let outcome = startAndWatch(deps, opts.startTimeout);
+  let outcome = yield* watchStart(deps, opts.startTimeout);
   if (outcome.ok) {
     say("start", "done", "The server is up");
     deps.run("ops", ["notify", "update_complete", plan.target ? `Server upgraded to ${plan.target}` : "Unused chunks pruned"]);
@@ -330,19 +346,19 @@ function runUpgrade(deps, opts) {
     });
   }
   say("start", "error", `The server did not come up (${outcome.reason})`);
-  deps.run("ops", ["halt"]);
+  yield* step(deps, "ops", ["halt"]);
 
   // ── second try: the mods with no build for this version are disabled ──
   const disabled = [];
   if (unavailable.length > 0) {
     say("mods", "running", `Disabling ${unavailable.length} mod(s) with no build for ${plan.target}`);
     for (const slug of unavailable) {
-      const r = deps.run("toggle", [slug, "--disable", "--json"]);
+      const r = yield* step(deps, "toggle", [slug, "--disable", "--json"]);
       if (r.code === 0) disabled.push(slug);
     }
     say("mods", "done", `Disabled: ${disabled.join(", ") || "none"}`, { disabled });
     say("start", "running", "Starting again without them");
-    outcome = startAndWatch(deps, opts.startTimeout);
+    outcome = yield* watchStart(deps, opts.startTimeout);
     if (outcome.ok) {
       say("start", "done", "The server is up");
       deps.run("ops", ["notify", "update_complete", `Server upgraded to ${plan.target}; disabled: ${disabled.join(", ")}`]);
@@ -358,12 +374,124 @@ function runUpgrade(deps, opts) {
       });
     }
     say("start", "error", `Still not up (${outcome.reason})`);
-    deps.run("ops", ["halt"]);
+    yield* step(deps, "ops", ["halt"]);
   }
 
   // ── last resort: the old version, from this job's own backup ──
   deps.run("ops", ["notify", "update_failed", `${what} failed; rolling back`]);
-  return rollback(outcome.reason);
+  return yield* rollback(outcome.reason);
+}
+
+/**
+ * An upgrade that always ends in a result line.
+ *
+ * @returns {{ steps: Generator, abort(reason: "crashed"|"interrupted", detail: string, extra?: object): object }}
+ *   `abort` emits the result of a job that cannot go on. It restores nothing.
+ */
+function createJob(deps, opts) {
+  let seq = 0;
+  let archive = null;
+  // What this job last did to the server: "running", "stopped" or "unknown".
+  let server = "running";
+
+  const tracked = {
+    ...deps,
+    emit(obj) {
+      seq = obj.seq;
+      archive = obj.archive ?? archive;
+      deps.emit(obj);
+    },
+    run(kind, args) {
+      const action = kind === "ops" ? args[0] : null;
+      if (action === "stop" || action === "halt") server = "unknown";
+      const result = deps.run(kind, args);
+      if ((action === "stop" || action === "halt") && result.code === 0) server = "stopped";
+      if (action === "start") server = result.code === 0 ? "running" : "stopped";
+      return result;
+    },
+  };
+
+  const serverAdvice = () => {
+    if (server === "running") return "The server was not stopped at that point.";
+    if (server === "unknown") return "The server may be stopped: check it with manage.sh status and start it with start.sh if needed.";
+    if (!archive) return "The server is stopped. Nothing was installed: start it with start.sh.";
+    return (
+      `The server is stopped. If the install or the prune did not finish, restore this job's backup with ` +
+      `restore.sh --archive --file ${deps.archivePath(archive)}, otherwise start the server with start.sh.`
+    );
+  };
+
+  const abort = (reason, detail, extra = {}) => {
+    const result = {
+      ok: false,
+      rolledBack: false,
+      reason,
+      ...extra,
+      serverStopped: server !== "running",
+      archive,
+      msg: `${detail} ${serverAdvice()}`,
+    };
+    deps.emit({ seq: ++seq, ts: Math.floor(deps.now() / 1000), type: "result", ...result });
+    return result;
+  };
+
+  function* steps() {
+    try {
+      return yield* upgradeSteps(tracked, opts);
+    } catch (err) {
+      return abort("crashed", `The upgrade stopped on an unexpected error: ${oneLine(err)}.`);
+    }
+  }
+
+  return { steps: steps(), abort };
+}
+
+const oneLine = (err) => String(err?.message ?? err).replace(/\s*\n\s*/g, " ").trim();
+
+/**
+ * Runs the upgrade. Never throws for a failed step: the outcome is the returned
+ * result (also emitted as the last NDJSON line).
+ *
+ * @param {Deps} deps
+ * @param {{version: string|null, expectUnavailable: string[]|null, countdown: number,
+ *          startTimeout: number, prunePlan: string|null}} opts  `version` null
+ *   means a prune-only job: no install, no mod handling.
+ */
+function runUpgrade(deps, opts) {
+  return runToEnd(createJob(deps, opts).steps);
+}
+
+const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+
+/**
+ * runUpgrade for the command line: a signal ends the job with a result line.
+ * The steps block the process, so a signal is handled when the running step
+ * has returned, never during it.
+ */
+async function superviseUpgrade(deps, opts, { signals = process, exit = process.exit } = {}) {
+  const job = createJob(deps, opts);
+  let interrupted = null;
+  const handlers = Object.keys(SIGNAL_EXIT_CODES).map((signal) => {
+    const handler = () => {
+      if (interrupted) return;
+      interrupted = job.abort("interrupted", `The upgrade was interrupted by ${signal}.`, { signal });
+      exit(SIGNAL_EXIT_CODES[signal]);
+    };
+    signals.on(signal, handler);
+    return [signal, handler];
+  });
+  try {
+    let next = job.steps.next();
+    while (!next.done) {
+      // Two turns, so that the loop has polled for signals in between.
+      await new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+      if (interrupted) return interrupted;
+      next = job.steps.next();
+    }
+    return next.value;
+  } finally {
+    for (const [signal, handler] of handlers) signals.removeListener(signal, handler);
+  }
 }
 
 // ── Real dependencies ─────────────────────────────────────────────────────
@@ -452,7 +580,7 @@ function realDeps({ scriptsDir, serverPath, backupsPath, statusFile }) {
   };
 }
 
-function main() {
+async function main() {
   const args = parseArgs({
     flags: { version: null, "expect-unavailable": null, countdown: null, "start-timeout": null, "prune-plan": null },
     boolFlags: ["prune-only"],
@@ -476,17 +604,26 @@ function main() {
     process.exit(64);
   }
   const scriptsDir = path.resolve(__dirname, "..");
-  const vars = loadVariables(path.join(scriptsDir, "common", "variables.txt"));
+  const statusFile = path.join(scriptsDir, "common", "upgrade-status.ndjson");
   const num = (v, d) => (v === null || Number.isNaN(Number(v)) ? d : Number(v));
   const expect = args.get("expect-unavailable");
+  // A reader that has gone away (a closed SSH session) must not end the job.
+  process.stdout.on("error", () => {});
 
-  const deps = realDeps({
-    scriptsDir,
-    serverPath: vars.SERVER_PATH,
-    backupsPath: vars.BACKUPS_PATH,
-    statusFile: path.join(scriptsDir, "common", "upgrade-status.ndjson"),
-  });
-  const result = runUpgrade(deps, {
+  let deps;
+  try {
+    const vars = loadVariables(path.join(scriptsDir, "common", "variables.txt"));
+    deps = realDeps({
+      scriptsDir,
+      serverPath: vars.SERVER_PATH,
+      backupsPath: vars.BACKUPS_PATH,
+      statusFile,
+    });
+  } catch (err) {
+    reportStartFailure(statusFile, err);
+    process.exit(1);
+  }
+  const result = await superviseUpgrade(deps, {
     version,
     expectUnavailable: expect === null ? null : expect.split(",").filter(Boolean),
     countdown: num(args.get("countdown"), DEFAULT_COUNTDOWN_SECONDS),
@@ -496,8 +633,29 @@ function main() {
   process.exit(result.ok ? 0 : 1);
 }
 
+/** The result line of a job that failed before it could run a step. */
+function reportStartFailure(statusFile, err) {
+  const line = JSON.stringify({
+    seq: 1,
+    ts: Math.floor(Date.now() / 1000),
+    type: "result",
+    ok: false,
+    rolledBack: false,
+    reason: "crashed",
+    serverStopped: false,
+    archive: null,
+    msg: `The upgrade could not start: ${oneLine(err)}. The server was not stopped. Fix that and start the upgrade again.`,
+  }) + "\n";
+  process.stdout.write(line);
+  try {
+    fs.writeFileSync(statusFile, line);
+  } catch {
+    /* the line on stdout is the primary channel */
+  }
+}
+
 if (require.main === module) {
   main();
 }
 
-module.exports = { runUpgrade, startAndWatch, READY_PATTERN };
+module.exports = { runUpgrade, superviseUpgrade, startAndWatch, READY_PATTERN };

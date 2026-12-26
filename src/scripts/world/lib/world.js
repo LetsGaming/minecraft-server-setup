@@ -105,11 +105,14 @@ function safeReaddir(dir) {
   }
 }
 
-function readNbtFile(file) {
+/** Most bytes level.dat, a player file or chunks.dat may inflate to; real ones stay far below. */
+const MAX_NBT_BYTES = 64 * 1024 * 1024;
+
+function readNbtFile(file, options) {
   const raw = fs.readFileSync(file);
-  // level.dat and playerdata are gzip; a few tools leave them plain.
-  const buf = raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw;
-  return parseNbt(buf);
+  // These files are gzip; a few tools leave them plain.
+  const buf = raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw, { maxOutputLength: MAX_NBT_BYTES }) : raw;
+  return parseNbt(buf, options);
 }
 
 /** Dimension names in player data: a string since 1.16, a number before. */
@@ -208,8 +211,7 @@ function readForcedChunks(dimDir, issues = null) {
   let doc;
   try {
     if (!fs.existsSync(file)) return [];
-    const raw = fs.readFileSync(file);
-    doc = parseNbt(raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw, { bigLongs: true });
+    doc = readNbtFile(file, { bigLongs: true });
   } catch {
     if (issues) issues.forcedUnreadable = true;
     return [];

@@ -229,6 +229,13 @@ function writeLevelDat(worldDir, spawnX, spawnZ) {
 
 const intArray = (name, values) => tag(T.INT_ARRAY, name, Buffer.concat([i32(values.length), ...values.map(i32)]));
 
+/** A gzip NBT file whose content is `extra` plus `padding` zero bytes: small on disk, large once inflated. */
+function writeOversizedNbt(file, padding, ...extra) {
+  const bytes = tag(7, "padding", Buffer.concat([i32(padding), Buffer.alloc(padding)]));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, zlib.gzipSync(root(bytes, ...extra)));
+}
+
 /**
  * A player file; `folder` is "playerdata" (before 26.x) or "players/data" (26.x).
  * `spawn` adds the pre-1.21.5 respawn fields, `respawn` the compound since then,
@@ -287,4 +294,6 @@ module.exports = {
   writeLevelDat,
   writePlayer,
   writeForcedChunks,
+  writeOversizedNbt,
+  nbtTags: { int, string, compound, longArray, doubleList },
 };

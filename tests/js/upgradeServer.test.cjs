@@ -1,6 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { runUpgrade, startAndWatch } = require("../../src/scripts/update/upgrade-server.js");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const { EventEmitter } = require("node:events");
+const { makeInstance, lastJson } = require("./helpers.cjs");
+const { runUpgrade, superviseUpgrade, startAndWatch } = require("../../src/scripts/update/upgrade-server.js");
 
 const OK = { code: 0, stdout: "", stderr: "" };
 const FAIL = { code: 1, stdout: "", stderr: "boom" };
@@ -325,3 +330,122 @@ test("mods that failed to update are reported as kept on their old build (S-014)
   assert.deepEqual(r.keptOnOldBuild, ["lithium"]);
   assert.ok(w.emitted.some((e) => e.phase === "apply.mods" && e.status === "error" && /lithium/.test(e.msg)));
 });
+
+const throwingAt = (match) => {
+  const w = world();
+  const orig = w.run;
+  w.run = (kind, args) => {
+    if (match(kind, args)) throw new Error("kaboom");
+    return orig(kind, args);
+  };
+  return w;
+};
+
+test("an unexpected error while the server is stopped ends with a result line that says so", () => {
+  const w = throwingAt((kind, args) => kind === "update" && args.includes("--apply"));
+  const r = runUpgrade(w, OPTS);
+  assert.equal(result(w).type, "result");
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "crashed");
+  assert.equal(r.serverStopped, true);
+  assert.equal(r.archive, "minecraft_backup_NEW.tar.zst");
+  assert.match(r.msg, /kaboom/);
+  assert.match(r.msg, /server is stopped/);
+  assert.match(r.msg, /restore\.sh --archive --file \/b\/archives\/update\/minecraft_backup_NEW\.tar\.zst/);
+  assert.equal(count(w, "restore"), 0, "no automatic rollback");
+});
+
+test("an unexpected error before the stop says the server was not stopped", () => {
+  const w = throwingAt((kind) => kind === "update");
+  const r = runUpgrade(w, OPTS);
+  assert.equal(r.reason, "crashed");
+  assert.equal(r.serverStopped, false);
+  assert.match(r.msg, /was not stopped/);
+});
+
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+  test(`${signal} during a step writes a result line after that step and ends the job`, async () => {
+    const w = world();
+    const signals = new EventEmitter();
+    const orig = w.run;
+    w.run = (kind, args) => {
+      // Arrives the way a real signal does: handled once the event loop turns.
+      if (kind === "backup") setImmediate(() => signals.emit(signal, signal));
+      return orig(kind, args);
+    };
+    const exits = [];
+    await superviseUpgrade(w, OPTS, { signals, exit: (c) => exits.push(c) });
+    assert.deepEqual(exits, [code]);
+    const r = result(w);
+    assert.equal(r.type, "result");
+    assert.equal(r.ok, false);
+    assert.equal(r.reason, "interrupted");
+    assert.equal(r.signal, signal);
+    assert.equal(r.serverStopped, true);
+    assert.equal(w.calls.some((c) => c[0] === "update" && c.includes("--apply")), false, "no further step ran");
+    assert.equal(count(w, "restore"), 0);
+    assert.equal(signals.listenerCount(signal), 0);
+  });
+}
+
+test("a supervised job that is left alone gives the same result as runUpgrade", async () => {
+  const w = world({ startResults: ["crash", "ready"] });
+  const r = await superviseUpgrade(w, OPTS, { signals: new EventEmitter(), exit: () => assert.fail("no exit") });
+  assert.equal(r.rolledBack, true);
+  assert.equal(result(w).type, "result");
+});
+
+test("a failure before the job starts is one result line, not a stack trace", () => {
+  const inst = makeInstance();
+  try {
+    fs.rmSync(path.join(inst.scripts, "common", "variables.txt"));
+    const res = inst.run("upgrade-server.js", ["1.21.5"]);
+    assert.equal(res.code, 1);
+    assert.doesNotMatch(res.stderr, /\n\s+at /);
+    assert.equal(res.stdout.trim().split("\n").length, 1, res.stdout + res.stderr);
+    const out = lastJson(res.stdout);
+    assert.equal(out.type, "result");
+    assert.equal(out.ok, false);
+    assert.equal(out.reason, "crashed");
+    assert.match(out.msg, /variables\.txt/);
+    assert.match(fs.readFileSync(path.join(inst.scripts, "common", "upgrade-status.ndjson"), "utf8"), /"type":"result"/);
+  } finally {
+    inst.cleanup();
+  }
+});
+
+test(
+  "SIGTERM to the running script leaves a result line in the status file",
+  { skip: process.platform === "win32" && "Windows cannot deliver SIGTERM" },
+  async () => {
+    const inst = makeInstance();
+    try {
+      const common = path.join(inst.scripts, "common");
+      const marker = path.join(inst.root, "stopping");
+      fs.writeFileSync(
+        path.join(common, "instance_ops.sh"),
+        `#!/bin/bash\n[ "$1" = stop ] && { touch "${marker}"; sleep 2; }\necho "$1" >> "${inst.root}/ops.log"\nexit 0\n`,
+      );
+      fs.appendFileSync(path.join(common, "variables.txt"), `BACKUPS_PATH="${inst.root}/backups"\n`);
+      const child = spawn(process.execPath, [
+        path.join(inst.scripts, "update", "upgrade-server.js"),
+        "--prune-only",
+        "--prune-plan=0123456789abcdef",
+        "--countdown=0",
+      ]);
+      const closed = new Promise((resolve) => child.on("close", resolve));
+      let stdout = "";
+      child.stdout.on("data", (d) => (stdout += d));
+      while (!fs.existsSync(marker)) await new Promise((r) => setTimeout(r, 20));
+      child.kill("SIGTERM");
+      assert.equal(await closed, 143);
+      const status = fs.readFileSync(path.join(common, "upgrade-status.ndjson"), "utf8");
+      assert.equal(lastJson(status).reason, "interrupted");
+      assert.equal(lastJson(status).serverStopped, true);
+      assert.equal(lastJson(stdout).reason, "interrupted");
+      assert.doesNotMatch(fs.readFileSync(path.join(inst.root, "ops.log"), "utf8"), /start/);
+    } finally {
+      inst.cleanup();
+    }
+  },
+);

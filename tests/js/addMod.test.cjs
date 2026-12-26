@@ -270,3 +270,85 @@ test(
     assert.match(res.stderr, /Could not apply the Xaero config: stub says no/);
   }),
 );
+
+function chainTable(deps) {
+  const table = {};
+  for (const [name, needs] of Object.entries(deps)) {
+    const id = `ID${name}`;
+    const cdn = `https://cdn.modrinth.com/data/${id}/versions/v1`;
+    const project = { json: { id, slug: name } };
+    const version = {
+      id: `ver-${name}`,
+      date_published: "2026-01-01T00:00:00Z",
+      game_versions: ["1.21.4"],
+      loaders: ["fabric"],
+      dependencies: needs.map((dep) => ({ dependency_type: "required", project_id: `ID${dep}` })),
+      files: [{ primary: true, url: `${cdn}/${name}.jar` }],
+    };
+    table[`${API}/project/${name}`] = project;
+    table[`${API}/project/${id}`] = project;
+    table[`${API}/project/${id}/version`] = { json: [version] };
+    table[`${API}/version/ver-${name}`] = { json: version };
+    table[`${cdn}/${name}.jar`] = { bodyBase64: b64(name), headers: {} };
+  }
+  return table;
+}
+
+const emptyManifest = () => ({ gameVersion: "1.21.4", modLoader: "fabric", mods: {} });
+
+test(
+  "installs the dependencies of dependencies",
+  withInstance((inst) => {
+    inst.writeManifest(emptyManifest());
+    inst.stub(chainTable({ alpha: ["beta"], beta: ["gamma"], gamma: [] }));
+    const res = inst.run("add-mod.js", ["alpha", "--json"]);
+    assert.equal(res.code, 0, res.stderr);
+    assert.deepEqual(Object.keys(inst.readManifest().mods).sort(), ["alpha", "beta", "gamma"]);
+    assert.ok(fs.existsSync(path.join(inst.mods, "gamma.jar")));
+  }),
+);
+
+test(
+  "a dependency cycle ends and installs each mod once",
+  withInstance((inst) => {
+    inst.writeManifest(emptyManifest());
+    inst.stub(chainTable({ alpha: ["beta"], beta: ["gamma", "alpha"], gamma: ["alpha", "beta"] }));
+    const res = inst.run("add-mod.js", ["alpha"]);
+    assert.equal(res.code, 0, res.stderr);
+    assert.deepEqual(Object.keys(inst.readManifest().mods).sort(), ["alpha", "beta", "gamma"]);
+    for (const name of ["alpha", "beta", "gamma"]) {
+      assert.equal(res.stdout.split(`Registered "${name}"`).length - 1, 1, name);
+    }
+  }),
+);
+
+test(
+  "a dependency of an already registered dependency is installed",
+  withInstance((inst) => {
+    inst.writeManifest({
+      ...emptyManifest(),
+      mods: { beta: { versionId: "ver-beta", filename: "beta.jar" } },
+    });
+    inst.stub(chainTable({ alpha: ["beta"], beta: ["gamma"], gamma: [] }));
+    const res = inst.run("add-mod.js", ["alpha", "--json"]);
+    assert.equal(res.code, 0, res.stderr);
+    assert.equal(inst.readManifest().mods.gamma?.versionId, "ver-gamma");
+  }),
+);
+
+test(
+  "a failing dependency fails the command and names the chain",
+  withInstance((inst) => {
+    inst.writeManifest(emptyManifest());
+    const table = chainTable({ alpha: ["beta"], beta: ["gamma"], gamma: [] });
+    table[`${API}/project/IDgamma/version`] = { json: [] };
+    inst.stub(table);
+    const res = inst.run("add-mod.js", ["alpha", "--json"]);
+    assert.equal(res.code, 1);
+    const out = lastJson(res.stdout);
+    assert.equal(out.ok, false);
+    assert.equal(out.code, "no-compatible-version");
+    assert.match(out.error, /alpha -> beta -> gamma/);
+    assert.match(out.error, /run add-mod\.js alpha again/);
+  }),
+);

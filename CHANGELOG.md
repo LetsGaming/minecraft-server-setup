@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An upgrade that is interrupted or crashes ends with a result line that says whether the server is stopped and which backup to restore. World files that unpack to more than 64 MiB are reported as unreadable.
+- A server update stops with a clear message for a server type it cannot install (Forge, NeoForge) instead of installing the vanilla server over it, and a Fabric server pack is updated as Fabric.
+- Adding a mod installs the dependencies of its dependencies too, and a dependency that cannot be installed fails the command and names the chain.
 - An instance named like a system service (for example `cron`) can no longer replace that service's unit; setup refuses the name. The API wrapper's user setup stops when `variables.txt` names root, or an account that does not own the scripts, as the server user.
 - A CurseForge server pack with no published SHA-1 checksum is refused. Set `MC_MODPACK_ALLOW_UNVERIFIED=1` to install it anyway.
 - Setup downloads can no longer hang forever: every call to a download service gives up after 15 seconds, names the service and says to check the connection and run setup again.

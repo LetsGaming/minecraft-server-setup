@@ -124,6 +124,33 @@ test("an unreadable player file is a warning, not a silent skip", withServer((s)
   assert.ok(r.plan.warnings.includes("player_files_unreadable"));
 }));
 
+// ── oversized NBT files ──
+
+const OVER_CAP = 64 * 1024 * 1024;
+const { int, string, compound, longArray, doubleList } = fx.nbtTags;
+
+test("a level.dat that inflates past the cap counts as unreadable", withServer((s) => {
+  const data = compound("Data", int("SpawnX", 0), int("SpawnZ", 0));
+  fx.writeOversizedNbt(path.join(s.worldDir, "level.dat"), OVER_CAP, data);
+  assert.equal(world.readSpawn(s.worldDir), null);
+}));
+
+test("a player file that inflates past the cap is reported as unreadable", withServer((s) => {
+  const file = path.join(s.worldDir, "playerdata", "eeee.dat");
+  fx.writeOversizedNbt(file, OVER_CAP, string("Dimension", "minecraft:overworld"), doubleList("Pos", [0, 70, 0]));
+  const issues = {};
+  assert.deepEqual(world.readPlayerPositions(s.worldDir, issues), []);
+  assert.deepEqual(issues.unreadablePlayers, ["eeee.dat"]);
+}));
+
+test("a chunks.dat that inflates past the cap is reported as unreadable", withServer((s) => {
+  const file = path.join(s.worldDir, "data", "chunks.dat");
+  fx.writeOversizedNbt(file, OVER_CAP, compound("data", longArray("Forced", [1])));
+  const issues = {};
+  assert.deepEqual(world.readForcedChunks(s.worldDir, issues), []);
+  assert.equal(issues.forcedUnreadable, true);
+}));
+
 // ── dimension ids ──
 
 test("a dimension id is the same whichever file it comes from", withServer((s) => {

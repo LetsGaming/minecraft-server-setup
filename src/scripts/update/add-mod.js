@@ -91,6 +91,9 @@ if (!slug) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** A failure whose message is meant for the person running the command. */
+class InstallError extends Error {}
+
 function readVersionsFile() {
   try {
     return readManifest(downloadedVersionsPath);
@@ -132,13 +135,11 @@ async function resolveProject(slugOrId) {
     return res.data;
   } catch (err) {
     if (err.response?.status === 404) {
-      console.error(`Mod not found on Modrinth: "${slugOrId}"`);
-    } else {
-      console.error(
-        `Modrinth API error: ${err.response?.data?.description ?? err.message}`,
-      );
+      throw new InstallError(`Mod not found on Modrinth: "${slugOrId}"`);
     }
-    process.exit(1);
+    throw new InstallError(
+      `Modrinth API error: ${err.response?.data?.description ?? err.message}`,
+    );
   }
 }
 
@@ -160,13 +161,11 @@ async function fetchVersion(versionId) {
     return res.data;
   } catch (err) {
     if (err.response?.status === 404) {
-      console.error(`Version not found on Modrinth: "${versionId}"`);
-    } else {
-      console.error(
-        `Modrinth API error: ${err.response?.data?.description ?? err.message}`,
-      );
+      throw new InstallError(`Version not found on Modrinth: "${versionId}"`);
     }
-    process.exit(1);
+    throw new InstallError(
+      `Modrinth API error: ${err.response?.data?.description ?? err.message}`,
+    );
   }
 }
 
@@ -174,8 +173,8 @@ async function fetchVersion(versionId) {
 
 /**
  * Download and register a single mod (by slug or project ID).
- * Skips silently if already registered. Does NOT recurse into deps —
- * the caller is responsible for iterating dependencies.
+ * Skips silently if already registered. Does not look at dependencies; see
+ * installDependencies.
  *
  * @param {string}  slugOrId          Modrinth slug or project ID.
  * @param {string}  mcVersion
@@ -185,9 +184,11 @@ async function fetchVersion(versionId) {
  * @param {string}  [indent=""]         Prefix for log lines (used for deps).
  * @param {string}  [versionId]         Pin to this exact build instead of
  *                                      resolving the newest compatible one.
- * @returns {object|null}  The Modrinth version object if freshly installed,
- *                         { filenameUpdated: true } if an existing null-filename
- *                         entry was patched, or null if already fully registered.
+ * @returns {object}  The Modrinth version object if freshly installed,
+ *                    { filenameUpdated: true, dependencies } if an existing
+ *                    null-filename entry was patched, or
+ *                    { alreadyRegistered: true, versionId }. Each result also
+ *                    carries the project's id as projectId and its slug as name.
  */
 async function installMod(
   slugOrId,
@@ -202,6 +203,7 @@ async function installMod(
   const project = await resolveProject(slugOrId);
   const projectId = project.id;
   const canonicalSlug = project.slug;
+  const identity = { projectId, name: canonicalSlug };
 
   // Check by canonical slug (normal case) AND by raw project ID (handles legacy
   // entries that were registered under their project ID instead of their slug).
@@ -212,7 +214,7 @@ async function installMod(
       console.log(
         `${indent}Skipping "${canonicalSlug}" — already registered (${existing.versionId}).`,
       );
-      return { alreadyRegistered: true, versionId: existing.versionId };
+      return { ...identity, alreadyRegistered: true, versionId: existing.versionId };
     }
 
     // Registered without a file name: fetch the known version, download the
@@ -224,10 +226,9 @@ async function installMod(
     const primaryFile =
       knownVersion.files.find((f) => f.primary) ?? knownVersion.files[0];
     if (!primaryFile?.url) {
-      console.error(
-        `${indent}No downloadable file found for "${canonicalSlug}" version ${existing.versionId}.`,
+      throw new InstallError(
+        `No downloadable file found for "${canonicalSlug}" version ${existing.versionId}.`,
       );
-      process.exit(1);
     }
 
     const filename = safeFilenameFromUrl(primaryFile.url);
@@ -246,27 +247,25 @@ async function installMod(
     downloadedVersions.mods[existingKey] = { versionId: existing.versionId, filename };
     writeVersionsFile(downloadedVersions);
     console.log(`${indent}Updated filename for "${canonicalSlug}" in downloaded_versions.json.`);
-    return { filenameUpdated: true, dependencies: knownVersion.dependencies ?? [] };
+    return { ...identity, filenameUpdated: true, dependencies: knownVersion.dependencies ?? [] };
   }
 
   const version = versionId
     ? await fetchVersion(versionId)
     : await fetchCompatibleVersion(projectId, mcVersion, modLoader);
   if (!version) {
-    console.error(
+    throw new InstallError(
       versionId
-        ? `${indent}Version "${versionId}" not found for "${canonicalSlug}".`
-        : `${indent}No compatible version found for "${canonicalSlug}" (MC ${mcVersion}, ${modLoader}).`,
+        ? `Version "${versionId}" not found for "${canonicalSlug}".`
+        : `No compatible version found for "${canonicalSlug}" (MC ${mcVersion}, ${modLoader}).`,
     );
-    process.exit(1);
   }
 
   const primaryFile = version.files.find((f) => f.primary) ?? version.files[0];
   if (!primaryFile?.url) {
-    console.error(
-      `${indent}No downloadable file found for "${canonicalSlug}" version ${version.id}.`,
+    throw new InstallError(
+      `No downloadable file found for "${canonicalSlug}" version ${version.id}.`,
     );
-    process.exit(1);
   }
 
   const filename = safeFilenameFromUrl(primaryFile.url);
@@ -297,7 +296,76 @@ async function installMod(
     await applyXaeroConfig(variablesPath, path.dirname(modsDir));
   }
 
-  return version;
+  return { ...version, ...identity };
+}
+
+const requiredIds = (version) =>
+  (version?.dependencies ?? [])
+    .filter((d) => d.dependency_type === "required" && d.project_id)
+    .map((d) => d.project_id);
+
+/** The version a registered mod has, or null when it cannot be looked up. */
+async function fetchRegisteredVersion(versionId) {
+  try {
+    return await fetchVersion(versionId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Install every required dependency of `rootVersion`, and theirs in turn. Each
+ * project is handled once, so a dependency cycle ends.
+ */
+async function installDependencies(rootVersion, mcVersion, modLoader, modsDir, downloadedVersions) {
+  const visited = new Set([rootVersion.projectId]);
+  const queue = [];
+  const enqueue = (version, chain) => {
+    for (const projectId of requiredIds(version)) {
+      if (visited.has(projectId)) continue;
+      visited.add(projectId);
+      queue.push({ projectId, chain });
+    }
+  };
+
+  enqueue(rootVersion, [rootVersion.name]);
+  if (!queue.length) return;
+
+  console.log("Installing required dependencies...\n");
+
+  while (queue.length) {
+    const { projectId, chain } = queue.shift();
+    let name = projectId;
+    try {
+      name = (await resolveProject(projectId)).slug;
+
+      // Skip only if already registered AND the file is known. If filename is
+      // null, fall through to installMod so it can patch the entry.
+      const entry = downloadedVersions.mods[name] ?? downloadedVersions.mods[projectId];
+      let version;
+      if (entry !== undefined && entry?.filename !== null) {
+        console.log(`  [dep] "${name}": already registered, skipping.`);
+        version = { alreadyRegistered: true, versionId: normalizeEntry(entry).versionId };
+      } else {
+        console.log(`  [dep] Adding: ${name}`);
+        version = await installMod(projectId, mcVersion, modLoader, modsDir, downloadedVersions, "  [dep]   ");
+        console.log();
+      }
+
+      if (version.alreadyRegistered && version.versionId) {
+        version = await fetchRegisteredVersion(version.versionId);
+        if (!version) console.log(`  [dep] "${name}": its registered version could not be fetched; its dependencies were not checked.`);
+      }
+      enqueue(version, [...chain, name]);
+    } catch (err) {
+      throw new InstallError(
+        `Could not install a required dependency (${[...chain, name].join(" -> ")}, each needs the next): ` +
+          `${err.message} Fix the cause, then run add-mod.js ${chain[0]} again.`,
+      );
+    }
+  }
+
+  console.log("All dependencies installed.\n");
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -354,74 +422,27 @@ async function main() {
     versionId,
   );
 
-  // S-023: the mod is registered before its dependencies are installed, so a
-  // run that failed on a dependency left it registered without it, and every
-  // later add stopped right here. An already registered mod still gets its
+  // The mod is registered before its dependencies are installed, so an earlier
+  // run may have left it without them: an already registered mod still gets its
   // required dependencies checked and installed.
-  if (version?.alreadyRegistered) {
+  if (version.alreadyRegistered) {
     console.log("Checking that its required dependencies are installed...");
-    try {
-      version = await fetchVersion(version.versionId);
-    } catch {
-      version = null;
-    }
-    if (!version) {
+    const registered = await fetchRegisteredVersion(version.versionId);
+    if (!registered) {
       console.log("Its registered version could not be fetched; dependencies not checked.");
       process.exit(0);
     }
+    version = { ...registered, projectId: version.projectId, name: version.name };
   }
 
   console.log("\nDone.\n");
 
-  // ── Auto-install required dependencies ──────────────────────────────────────
-  const required = (version.dependencies ?? []).filter(
-    (d) => d.dependency_type === "required" && d.project_id,
-  );
-
-  if (!required.length) return;
-
-  console.log(`Installing ${required.length} required dependenc${required.length === 1 ? "y" : "ies"}...\n`);
-
-  for (const dep of required) {
-    // Resolve the dep's canonical slug so we can print a human-readable name
-    // and do an accurate already-registered check (mods are keyed by slug).
-    let depSlug = dep.project_id;
-    try {
-      const depProject = await resolveProject(dep.project_id);
-      depSlug = depProject.slug;
-    } catch {
-      // resolveProject calls process.exit on error, so this is unreachable,
-      // but keep the fallback for safety.
-    }
-
-    // Skip only if already registered AND the file is known. If filename is
-    // null, fall through to installMod so it can patch the entry.
-    const depEntry =
-      downloadedVersions.mods[depSlug] ??
-      downloadedVersions.mods[dep.project_id];
-    if (depEntry?.filename !== null && depEntry !== undefined) {
-      console.log(`  [dep] "${depSlug}" — already registered, skipping.`);
-      continue;
-    }
-
-    console.log(`  [dep] Adding: ${depSlug}`);
-    await installMod(
-      dep.project_id,
-      mcVersion,
-      modLoader,
-      modsDir,
-      downloadedVersions,
-      "  [dep]   ",
-    );
-    console.log();
-  }
-
-  console.log("All dependencies installed.\n");
+  await installDependencies(version, mcVersion, modLoader, modsDir, downloadedVersions);
 }
 
 if (!JSON_MODE) {
   main().catch((err) => {
-    console.error("Fatal:", err.message);
+    console.error(err instanceof InstallError ? err.message : `Fatal: ${err.message}`);
     process.exit(1);
   });
 } else {
@@ -437,6 +458,7 @@ if (!JSON_MODE) {
   main()
     .then(() => emitJson({ ok: true, slug }))
     .catch((e) => {
+      if (e instanceof InstallError) console.error(e.message);
       if (e && e.__exit === 0) {
         emitJson({ ok: true, slug });
         return;

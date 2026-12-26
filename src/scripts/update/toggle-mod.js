@@ -29,7 +29,7 @@ const cliArgs = parseArgs({
 });
 
 const JSON_MODE = cliArgs.bool("json");
-const jsonMode = createJsonMode(JSON_MODE);
+const jsonMode = createJsonMode(JSON_MODE, { captureErrors: true });
 const emitJson = jsonMode.emit;
 function fail(code, message) {
   if (JSON_MODE) {

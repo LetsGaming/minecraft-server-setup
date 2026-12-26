@@ -303,3 +303,49 @@ test("sendWebhook sends every event when WEBHOOK_EVENTS is empty, and only the l
   assert.deepEqual(send("backup_failed"), [], "an unlisted event is not sent");
   assert.deepEqual(send("backup_failed update_complete"), ["POST https://hooks.example/x"]);
 }));
+
+for (const modLoader of ["forge", "NeoForge", undefined]) {
+  for (const mode of ["--plan", "--apply"]) {
+    test(
+      `${mode} refuses a server type it cannot install (${modLoader ?? "none recorded"}) and changes nothing`,
+      withInstance((inst) => {
+        seed(inst);
+        inst.writeManifest({ gameVersion: "1.21.1", modLoader, mods: {} });
+        const jar = path.join(inst.server, "server.jar");
+        fs.writeFileSync(jar, "OLD");
+        const res = inst.run("update-server.js", ["1.21.5", mode, "--json"], withJava(inst, 21));
+        assert.equal(res.code, 1, res.stdout);
+        const out = lines(res.stdout).at(-1);
+        assert.equal(out.ok, false);
+        assert.match(out.error, /modLoader/);
+        assert.match(out.error, /vanilla, fabric/);
+        assert.equal(fs.readFileSync(jar, "utf8"), "OLD");
+        assert.equal(inst.readManifest().gameVersion, "1.21.1");
+      }),
+    );
+  }
+}
+
+test(
+  "--apply treats a null modLoader, as the vanilla setup records it, as vanilla",
+  withInstance((inst) => {
+    seed(inst);
+    inst.writeManifest({ gameVersion: "1.21.1", modLoader: null, mods: {} });
+    const res = inst.run("update-server.js", ["1.21.5", "--apply", "--json"], withJava(inst, 21));
+    assert.equal(fs.readFileSync(path.join(inst.server, "server.jar"), "utf8"), "JAR", res.stdout);
+    assert.equal(inst.readManifest().gameVersion, "1.21.5");
+    assert.equal(inst.readManifest().modLoader, null);
+  }),
+);
+
+test(
+  "--apply installs Fabric when a server pack recorded it as \"Fabric\"",
+  withInstance((inst) => {
+    seed(inst);
+    inst.writeManifest({ gameVersion: "1.21.1", modLoader: "Fabric", mods: {} });
+    const res = inst.run("update-server.js", ["1.21.5", "--apply", "--json"], withJava(inst, 21));
+    assert.equal(res.code, 1, "the Fabric installer is not stubbed");
+    assert.match(lines(res.stdout).at(-1).error, /meta\.fabricmc\.net|fabric/i);
+    assert.equal(fs.existsSync(path.join(inst.server, "server.jar")), false, "no vanilla jar is written");
+  }),
+);
