@@ -182,6 +182,19 @@ log_raw() {
     echo "$@" >> "$log_file_path"
 }
 
+# match_player_event <log line>
+# True for the server's own join or leave line; sets PLAYER_EVENT (join|leave)
+# and PLAYER_EVENT_NAME. The line must be the bracketed tags, then the name
+# right after the colon: unanchored, a chat line "<x> y]: Admin joined the
+# game" counted as Admin joining.
+match_player_event() {
+    local re='^(\[[^]]*\][[:space:]]*)+: ([A-Za-z0-9_.]{1,17}) (joined|left) the game$'
+    [[ "$1" =~ $re ]] || return 1
+    PLAYER_EVENT_NAME="${BASH_REMATCH[2]}"
+    PLAYER_EVENT=join
+    [[ "${BASH_REMATCH[3]}" == joined ]] || PLAYER_EVENT=leave
+}
+
 # Monitors log for player joins and invokes a callback with the player name
 on_player_join() {
     local log_path="$1"
@@ -193,12 +206,8 @@ on_player_join() {
     fi
 
     tail -n0 -F "$log_path" 2>/dev/null | while read -r line; do
-        # The server's own line only: its bracketed tags, then the name right
-        # after the colon. Unanchored, a chat line "<x> y]: Admin joined the
-        # game" counted as Admin joining.
-        if [[ "$line" =~ ^(\[[^]]*\][[:space:]]*)+:\ ([A-Za-z0-9_.]{1,17})\ joined\ the\ game$ ]]; then
-            local player="${BASH_REMATCH[2]}"
-            "$callback" "$player"
+        if match_player_event "$line" && [[ "$PLAYER_EVENT" == join ]]; then
+            "$callback" "$PLAYER_EVENT_NAME"
         fi
     done
 }

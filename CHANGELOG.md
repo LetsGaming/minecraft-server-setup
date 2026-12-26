@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Starting a server whose service failed after a crash loop works again, and a failed start shows the real cause. Chunk pregeneration counts players who were already online, and chat can no longer fake a join or leave. Warning notifications are no longer green.
 - `service_user.sh` resolves the server and backup folders before it checks them, refuses paths with `.` or `..`, and makes the access grants inside them as the server user, so a folder swapped for a link during the run cannot widen access.
 - The API wrapper's user setup (`service_user.sh`, run as root) stops when `SERVER_PATH` or `BACKUPS_PATH` in `variables.txt` names a folder that does not belong to the server user. The server user can edit that file, so it could have made the script grant access to any folder, such as `/etc`.
 - On a host without systemd no scheduled restart job is created: it could only warn players and then fail to restart the server.

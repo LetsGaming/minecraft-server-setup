@@ -2,7 +2,7 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/common/load_variables.sh"
+source "$SCRIPT_DIR/common/server_control.sh"
 source "$SCRIPT_DIR/common/validate.sh"
 
 # --validate: check prerequisites without performing any action
@@ -12,16 +12,11 @@ echo "Starting $INSTANCE_NAME server..."
 
 SERVICE="${INSTANCE_NAME}.service"
 
-if ! sudo -n systemctl enable "$SERVICE" 2>&1; then
-  echo "[SUDO ERROR] Cannot enable service — passwordless sudo is not configured." >&2
-  echo "[SUDO ERROR] See docs/sudoers-setup.md for instructions." >&2
-  exit 1
-fi
-
-if ! sudo -n systemctl start "$SERVICE" 2>&1; then
-  echo "[SUDO ERROR] Cannot start service — passwordless sudo is not configured." >&2
-  echo "[SUDO ERROR] See docs/sudoers-setup.md for instructions." >&2
-  exit 1
-fi
+for action in enable start; do
+  if ! systemctl_cmd "$action"; then
+    echo "[ERROR] Could not $action $SERVICE. Fix the cause shown above; for details run: systemctl status $SERVICE and: journalctl -u $SERVICE -n 100" >&2
+    exit 1
+  fi
+done
 
 echo "$INSTANCE_NAME server started successfully."

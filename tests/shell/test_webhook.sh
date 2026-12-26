@@ -63,4 +63,17 @@ test_no_webhook_means_no_curl() {
   assert_not_logged "curl " "nothing is sent without a URL"
 }
 
+test_a_colour_from_the_caller_wins_over_the_event_name() {
+  setup
+  ( cd "$T/scripts" && source common/server_control.sh && notify_warning rollback_start "m" && wait_for_notifications ) > /dev/null 2>&1
+  assert_logged "color 16776960" "a warning stays yellow"
+  assert_not_logged "color 3066993" "not green because the name ends in _start"
+}
+
+test_the_event_name_picks_the_colour_when_the_caller_gives_none() {
+  setup
+  ( cd "$T/scripts" && source common/server_control.sh && notify backup_failed "m" && wait_for_notifications ) > /dev/null 2>&1
+  assert_logged "color 15158332" "red for a failure"
+}
+
 run_tests

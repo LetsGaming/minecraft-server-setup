@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Load server control functions
 source "$SCRIPT_DIR/../common/server_control.sh"
+source "$SCRIPT_DIR/../common/utils.sh"
 
 # Default world is "overworld"
 WORLD="overworld"
@@ -19,18 +20,22 @@ LOG_FILE="$SERVER_PATH/logs/latest.log"
 # Internal set of online players
 declare -A ONLINE_PLAYERS
 
-# Check if any players are already online
-if initial_player_count=$(get_player_count); then
-    if [[ "$initial_player_count" -gt 0 ]]; then
-        echo "[INFO] Detected $initial_player_count player(s) online at startup. Chunk loading will be paused."
-        INITIAL_PAUSE=true
-    else
-        INITIAL_PAUSE=false
-    fi
-else
-    echo "[WARN] Could not tell whether players are online. Chunk loading will be paused."
-    INITIAL_PAUSE=true
-fi
+# False while the server has not yet said who is online.
+PLAYERS_KNOWN=false
+
+# Records the players online now. False when the server could not be asked, or
+# counted players without naming them.
+seed_online_players() {
+    local info name
+    local -a names=()
+    info=$(_query_players) || return 1
+    IFS=', ' read -r -a names <<< "${info#*$'\t'}"
+    [[ "${info%%$'\t'*}" -eq 0 || ${#names[@]} -gt 0 ]] || return 1
+    for name in "${names[@]}"; do
+        ONLINE_PLAYERS["$name"]=1
+    done
+    PLAYERS_KNOWN=true
+}
 
 # Check if Chunky mod is installed
 check_chunky_mod() {
@@ -85,12 +90,18 @@ handle_player_event() {
             fi
         fi
     elif [[ "$action" == "leave" ]]; then
+        local was_online=false
         if [[ -n "${ONLINE_PLAYERS[$player]}" ]]; then
             unset "ONLINE_PLAYERS[$player]"
             echo "[EVENT] $player left"
-            if [[ ${#ONLINE_PLAYERS[@]} -eq 0 ]]; then
-                resume_chunk_loading
-            fi
+            was_online=true
+        fi
+        if ! $PLAYERS_KNOWN && seed_online_players; then
+            unset "ONLINE_PLAYERS[$player]"
+            was_online=true
+        fi
+        if $was_online && $PLAYERS_KNOWN && [[ ${#ONLINE_PLAYERS[@]} -eq 0 ]]; then
+            resume_chunk_loading
         fi
     fi
 }
@@ -134,26 +145,29 @@ check_world_exists "$WORLD" || exit 1
 # Start chunk loading
 start_chunk_loading
 
-# Pause immediately if players are already online
-if $INITIAL_PAUSE; then
-    pause_chunk_loading
-fi
-
 # Ensure latest.log exists
 if [[ ! -f "$LOG_FILE" ]]; then
     echo "[INFO] Waiting for latest.log to be created..."
     while [[ ! -f "$LOG_FILE" ]]; do sleep 1; done
 fi
 
+# The log is followed from here, so a join or leave during the player query
+# below is not lost.
+LOG_OFFSET=$(_log_size)
+
+if ! seed_online_players; then
+    echo "[WARN] Could not tell who is online. Chunk loading stays paused until the server answers /list after a player leaves."
+    pause_chunk_loading
+elif [[ ${#ONLINE_PLAYERS[@]} -gt 0 ]]; then
+    echo "[INFO] ${#ONLINE_PLAYERS[@]} player(s) online at startup."
+    pause_chunk_loading
+fi
+
 # Monitor the log for join/leave events
 echo "[INFO] Monitoring player join/leave events..."
 
-tail -n0 -F "$LOG_FILE" | while read -r line; do
-    if [[ "$line" =~ \]:\ ([a-zA-Z0-9_]+)\ joined\ the\ game ]]; then
-        player="${BASH_REMATCH[1]}"
-        handle_player_event "$player" "join"
-    elif [[ "$line" =~ \]:\ ([a-zA-Z0-9_]+)\ left\ the\ game ]]; then
-        player="${BASH_REMATCH[1]}"
-        handle_player_event "$player" "leave"
+tail -c +"$((LOG_OFFSET + 1))" -F "$LOG_FILE" | while read -r line; do
+    if match_player_event "$line"; then
+        handle_player_event "$PLAYER_EVENT_NAME" "$PLAYER_EVENT"
     fi
 done

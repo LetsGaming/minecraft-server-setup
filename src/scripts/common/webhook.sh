@@ -38,7 +38,7 @@ notify() {
   local event="$1"
   local message="$2"
   local title="${3:-$INSTANCE_NAME}"
-  local color="${4:-3447003}" # Default: blue
+  local color="${4:-}"
 
   # Skip if no webhook URL configured
   if [[ -z "${WEBHOOK_URL:-}" || "${WEBHOOK_URL:-}" == "none" ]]; then
@@ -50,12 +50,15 @@ notify() {
     return 0
   fi
 
-  # Set color based on event type
-  case "$event" in
-    *_failed|*_error)   color=15158332 ;; # Red
-    *_warning)          color=16776960 ;; # Yellow
-    *_complete|*_start) color=3066993  ;; # Green
-  esac
+  # Without a color from the caller, the event name picks one
+  if [[ -z "$color" ]]; then
+    case "$event" in
+      *_failed|*_error)   color=15158332 ;; # Red
+      *_warning)          color=16776960 ;; # Yellow
+      *_complete|*_start) color=3066993  ;; # Green
+      *)                  color=3447003  ;; # Blue
+    esac
+  fi
 
   local timestamp
   timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
