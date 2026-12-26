@@ -266,7 +266,7 @@ test_backup_umask_can_be_widened_explicitly() {
 }
 
 test_a_failed_backup_still_runs_cleanup() {
-  # S-013: with a full disk every backup fails; retention must still run, or
+  # With a full disk every backup fails; retention must still run, or
   # the disk never recovers by itself.
   setup
   export RSYNC_SHIM_FAIL=1
@@ -276,8 +276,8 @@ test_a_failed_backup_still_runs_cleanup() {
 }
 
 test_an_archive_backup_restores_to_real_jars() {
-  # S-002: the archive used to swap server.jar for a link into the backups'
-  # jars/ folder, which dangles once restored. Backup, restore, then look.
+  # The archive must hold server.jar itself, not a link into the backups' jars/
+  # folder, which dangles once restored. Backup, restore, then look.
   setup
   mkdir -p "$T/server/mods"
   echo server-jar > "$T/server/server.jar"

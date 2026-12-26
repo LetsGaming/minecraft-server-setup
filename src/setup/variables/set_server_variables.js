@@ -65,7 +65,7 @@ function updateJavaArgsInVariablesFile() {
   }
 
   // variables.txt is sourced by bash, so the value is escaped like every other
-  // one setup writes : a miscFlags entry with " $ ` or \ in it was
+  // one setup writes: unescaped, a miscFlags entry with " $ ` or \ in it would be
   // shell code at source time. One line, always.
   const escaped = buildJavaArgs(JAVA_ARGS_CONFIG)
     .replace(/\\/g, "\\\\")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# validate.sh — prerequisite check for management scripts
+# validate.sh: prerequisite check for management scripts
 # Source this file and call run_validate to verify the environment
 # without performing any action.
 #

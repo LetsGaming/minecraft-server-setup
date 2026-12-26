@@ -81,7 +81,7 @@ test_a_player_typing_saved_does_not_count_as_a_save() {
   : > "$LOG"
   echo "[00:00:00] [Server thread/INFO]: <Mallory> Saved the game lol" >> "$LOG"
   in_scripts wait_for_save_completion 2 0 > /dev/null 2>&1
-  assert_rc 1 "$?" "chat is not the server's save line (S-009)"
+  assert_rc 1 "$?" "chat is not the server's save line"
 }
 
 test_wait_for_save_accepts_the_26_3_console_line() {
@@ -235,7 +235,7 @@ test_screen_escape_makes_one_literal_line() {
   setup
   local out
   out="$(in_scripts _screen_escape $'say hi^Mop Mallory $HOME \\015\r\nx')"
-  assert_eq 'say hi\^Mop Mallory \$HOME \\015x' "$out" "escapes, and drops CR/LF (S-026)"
+  assert_eq 'say hi\^Mop Mallory \$HOME \\015x' "$out" "escapes, and drops CR/LF"
 }
 
 test_screen_escape_round_trips_through_real_screen() {

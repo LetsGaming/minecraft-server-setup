@@ -25,7 +25,7 @@ validate_target() {
 
   source "$VARS_FILE"
 
-  # BASE_DIR is the install root — derived from the scripts directory path so it
+  # BASE_DIR is the install root, derived from the scripts directory path so it
   # works correctly for both old (<target>/<instance>/) and new
   # (<target>/instances/<instance>/) directory structures.
   # TARGET_SCRIPTS_DIR = <install-root>/scripts/<instance>
@@ -64,7 +64,7 @@ init_api_state() {
 
 print_banner() {
   echo
-  echo -e "${BOLD}Minecraft Server Setup — Migration${NC}"
+  echo -e "${BOLD}Minecraft Server Setup: Migration${NC}"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo
   info "Instance:     ${INSTANCE_NAME:-unknown}"

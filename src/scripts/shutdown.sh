@@ -25,8 +25,8 @@ done
 source "$SCRIPT_DIR/common/server_control.sh"
 source "$SCRIPT_DIR/common/validate.sh"
 source "$SCRIPT_DIR/common/utils.sh"
-# Not while a backup, restore, rollback or upgrade runs (S-030): a scheduled
-# restart used to stop the server in the middle of a backup. Exit 75 = busy.
+# Not while a backup, restore, rollback or upgrade runs: a scheduled
+# restart must not stop the server in the middle of a backup. Exit 75 = busy.
 acquire_operation_lock stop || exit 75
 
 # --validate: check prerequisites without performing any action
@@ -44,7 +44,7 @@ sleep 25
 countdown "Shutdown"
 
 # Send save command and wait for completion
-# A save that is not confirmed must not stop the shutdown (S-012): players
+# A save that is not confirmed must not stop the shutdown: players
 # were already warned, and systemd's stop saves the world on its way down.
 save_and_wait || warn "The save was not confirmed; continuing, the server saves again as it stops."
 

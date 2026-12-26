@@ -33,7 +33,7 @@ const BASE_DIR = path.join(process.env.MAIN_DIR, TARGET_DIR_NAME);
 const SCRIPTS_DIR = path.join(BASE_DIR, "scripts", INSTANCE_NAME);
 const VARS_FILE = path.join(SCRIPTS_DIR, "common", "variables.txt");
 
-// The api-server is shared across all instances — lives at <target>/services/api-server/
+// The api-server is shared across all instances: it lives at <target>/services/api-server/
 const API_SERVER_DIR = path.join(BASE_DIR, "services", "api-server");
 const API_SERVER_CONFIG = path.join(API_SERVER_DIR, "api-server-config.json");
 const API_SERVER_ENTRY = path.join(API_SERVER_DIR, "index.js");
@@ -85,8 +85,8 @@ if (!fs.existsSync(API_SERVER_ENTRY)) {
 
 // ── Read instance paths from the deployed variables.txt ──────────────────
 
-// The suite's own reader, which undoes setup's escaping (S-030): the inline
-// regex here cut a value at its first escaped quote.
+// The suite's own reader, which undoes setup's escaping (a plain regex would
+// cut a value at its first escaped quote).
 const { parseVariables } = require("../../scripts/update/lib/variables");
 function parseVarsFile(filePath) {
   return parseVariables(fs.readFileSync(filePath, "utf-8"));
@@ -125,7 +125,7 @@ if (fs.existsSync(API_SERVER_CONFIG)) {
     config = { ...existing, instances: existing.instances || {} };
   } catch (err) {
     output.warn(
-      `[api-server] Could not parse existing config — overwriting: ${err.message}`,
+      `[api-server] Could not parse existing config, overwriting: ${err.message}`,
     );
   }
 }
@@ -167,7 +167,7 @@ const serviceExists = fs.existsSync(serviceFile);
 
 if (!serviceExists) {
   const serviceContent = `[Unit]
-Description=mc-api-server — ${TARGET_DIR_NAME}
+Description=mc-api-server: ${TARGET_DIR_NAME}
 After=network.target
 
 [Service]
@@ -191,8 +191,7 @@ Environment="MC_STATE_DIR=/var/lib/${TARGET_DIR_NAME}-api-server"
 ExecStart=${process.execPath} ${API_SERVER_ENTRY}
 Restart=on-failure
 RestartSec=5s
-# Unlike the PM2 deployment path this unit previously had no ceiling at
-# all, so a leak would grow until the OS OOM-killer intervened rather than
+# Without a ceiling a leak grows until the OS OOM-killer intervenes instead of
 # a clean, logged restart. 768M mirrors the PM2 ecosystem config's own
 # ceiling for consistency across deployment methods.
 MemoryMax=768M
@@ -205,7 +204,7 @@ WantedBy=multi-user.target
 `;
 
   try {
-    // SEC-03: write the unit directly as root from stdin (no /tmp staging,
+    // Write the unit directly as root from stdin (no /tmp staging,
     // no shell). See src/setup/common/writeRootFile.js and docs/sudoers-setup.md.
     writeRootFile(serviceFile, serviceContent);
     execSync("sudo systemctl daemon-reload");
@@ -221,7 +220,7 @@ WantedBy=multi-user.target
     process.exit(1);
   }
 } else {
-  // Service already exists — just restart it to pick up the new instance
+  // Service already exists: just restart it to pick up the new instance
   try {
     if (serviceUser) {
       output.info(`[api-server] Service exists: ${serviceName} (restarted after ${serviceUser} has its grants)`);

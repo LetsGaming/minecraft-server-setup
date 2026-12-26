@@ -19,8 +19,7 @@ const SCRIPTS = [
   "check-updates.js",
 ];
 
-// A help request must never start an update (update-server.js used to ignore
-// --help and run for real). The scripts run in an empty folder with no
+// A help request must never start an update. The scripts run in an empty folder with no
 // variables.txt, so anything that gets past the help check fails loudly.
 for (const script of SCRIPTS) {
   for (const flag of ["--help", "-h"]) {

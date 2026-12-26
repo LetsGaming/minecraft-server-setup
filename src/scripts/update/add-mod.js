@@ -15,7 +15,7 @@ const fs = require("fs");
 const output = require("./lib/out");
 const path = require("path");
 const axios = require("axios");
-// S-015: a half-open connection must not hang this script forever, least of
+// A half-open connection must not hang this script forever, least of
 // all during an upgrade, with the server stopped and the lock held. File
 // downloads set their own deadlines (lib/download.js).
 axios.defaults.timeout = axios.defaults.timeout || 30_000;
@@ -36,11 +36,11 @@ const downloadedVersionsPath = path.resolve(
 //   node add-mod.js <slug> [mcVersion] [modLoader]
 //         [--slug=<slug>] [--mcVersion=<ver>] [--modLoader=<loader>]
 //
-//   slug       Modrinth slug or project ID — positional or --slug=.
+//   slug       Modrinth slug or project ID, positional or --slug=.
 //   mcVersion  Target MC version. Falls back to downloaded_versions.json.
 //   modLoader  Mod loader (e.g. fabric). Falls back to downloaded_versions.json.
-// Serialized with other mod changes and with restore, rollback and upgrade
-// (S-024): re-runs this script under the instance's operation lock.
+// Serialized with other mod changes and with restore, rollback and upgrade:
+// re-runs this script under the instance's operation lock.
 require("./lib/args").exitOnHelp("Usage: node add-mod.js <slug-or-project-id> [--slug=...] [--mcVersion=...] [--modLoader=...]");
 require("./lib/opLock").guardModOperation();
 const { readManifest, writeManifest, normalizeEntry } = require("./lib/manifest");
@@ -213,7 +213,7 @@ async function installMod(
   if (existing?.versionId) {
     if (existing.filename) {
       console.log(
-        `${indent}Skipping "${canonicalSlug}" — already registered (${existing.versionId}).`,
+        `${indent}Skipping "${canonicalSlug}": already registered (${existing.versionId}).`,
       );
       return { ...identity, alreadyRegistered: true, versionId: existing.versionId };
     }
@@ -279,7 +279,7 @@ async function installMod(
   // A file with that name may be anything; it is registered only when it is the
   // build Modrinth lists, otherwise it is replaced by a verified download.
   if (fs.existsSync(targetPath) && fileMatchesHash(targetPath, primaryFile.hashes)) {
-    console.log(`${indent}File already present in mods dir — skipping download.`);
+    console.log(`${indent}File already present in mods dir, skipping download.`);
   } else {
     process.stdout.write(indent); // align the progress line with the rest
     await downloadFile(primaryFile, targetPath);
@@ -382,7 +382,7 @@ async function main() {
   const modLoader = cliArgs.get("modLoader") ?? downloadedVersions.modLoader;
 
   // versionId pins the exact build, so resolving by mcVersion/modLoader is
-  // skipped for the requested mod — but dependencies still need both to
+  // skipped for the requested mod, but dependencies still need both to
   // resolve their own compatible builds.
   if (!versionId && !mcVersion) {
     output.error(

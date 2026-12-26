@@ -6,7 +6,7 @@
 // Usage:
 //   node remove-mod.js <slug-or-project-id> [--json]
 //
-//   slug   The key under mods in downloaded_versions.json — positional or
+//   slug   The key under mods in downloaded_versions.json, positional or
 //          --slug=. Also matches a legacy entry stored under its project id.
 //   --json Emit one JSON object instead of the human log (used by the wrapper).
 //
@@ -15,15 +15,15 @@
 // is auto-removed and no orphan list is reported; the operator decides.
 // (Resolving true orphans needs Modrinth and belongs on the dashboard.)
 //
-// Also checks mods/disabled/ (see toggle-mod.js) — a disabled mod is still
+// Also checks mods/disabled/ (see toggle-mod.js): a disabled mod is still
 // "installed" as far as the manifest is concerned, so removing it must find
 // its jar wherever it currently sits, not just in mods/.
 
 const fs = require("fs");
 const output = require("./lib/out");
 const path = require("path");
-// Serialized with other mod changes and with restore, rollback and upgrade
-// (S-024): re-runs this script under the instance's operation lock.
+// Serialized with other mod changes and with restore, rollback and upgrade:
+// re-runs this script under the instance's operation lock.
 require("./lib/args").exitOnHelp("Usage: node remove-mod.js <slug-or-project-id> [--json]");
 require("./lib/opLock").guardModOperation();
 const { readManifest, writeManifest, findEntry, findJars } = require("./lib/manifest");
@@ -89,11 +89,10 @@ function main() {
   }
   const { key, filename: recordedFilename } = entry;
 
-  // S-008: a recorded filename names exactly this mod's jar, so only that file
-  // goes. The slug scan used to run as well, and its token match also took
-  // other mods' jars (removing "sodium" deleted sodium-extra). The scan is
-  // only for legacy entries without a filename, and refuses to guess between
-  // several jars.
+  // A recorded filename names exactly this mod's jar, so only that file goes.
+  // The slug scan's token match also hits other mods' jars ("sodium" matches
+  // sodium-extra), so the scan is only for legacy entries without a filename,
+  // and refuses to guess between several jars.
   const toRemove = new Set();
   if (recordedFilename) {
     if (path.basename(recordedFilename) !== recordedFilename) {

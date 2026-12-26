@@ -40,7 +40,7 @@ stop_server() {
     warn "Server running but --no-stop specified. Files replaced live."
   elif $SERVER_RUNNING; then
     echo; echo -e "${BOLD}Step 2: Stop server${NC}"
-    log "Leaving '$INSTANCE_NAME' running — nothing it has open is replaced"
+    log "Leaving '$INSTANCE_NAME' running: nothing it has open is replaced"
   fi
   return 0
 }

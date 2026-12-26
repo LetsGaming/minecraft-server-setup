@@ -28,7 +28,7 @@ print_completion_report() {
     echo
   fi
   if $API_UPDATE_FAILED; then
-    err "The API wrapper was not updated — it still runs ${API_FROM:-its previous release}."
+    err "The API wrapper was not updated; it still runs ${API_FROM:-its previous release}."
     info "Check the output of Step 5, then run migrate.sh again."
     echo
   fi
@@ -38,7 +38,7 @@ print_completion_report() {
     echo
   fi
   if $SERVER_RUNNING && ! $NEEDS_SERVER_STOP; then
-    info "Minecraft instance '$INSTANCE_NAME' was left running — nothing it has open changed."
+    info "Minecraft instance '$INSTANCE_NAME' was left running; nothing it has open changed."
     if $START_SCRIPT_CHANGED; then
       info "start.sh changed: it applies at the server's next start, or run again with --restart."
     fi
@@ -56,7 +56,7 @@ print_completion_report() {
     done
   fi
   if [[ ${#NEW_VARS[@]} -gt 0 ]]; then
-    info "New features available — edit variables.txt to enable:"
+    info "New features available: edit variables.txt to enable:"
     [[ " ${NEW_VARS[*]} " == *"USE_RCON"* ]]           && info "  • RCON:               USE_RCON=\"true\", RCON_PASSWORD"
     [[ " ${NEW_VARS[*]} " == *"WEBHOOK_URL"* ]]         && info "  • Webhooks:           WEBHOOK_URL=\"https://discord.com/...\""
     [[ " ${NEW_VARS[*]} " == *"RESTART_ENABLED"* ]]     && info "  • Scheduled restarts: RESTART_ENABLED=\"true\""
@@ -64,11 +64,11 @@ print_completion_report() {
     echo
   fi
   info "Scripts available:"
-  info "  • rollback.sh               — Roll back to pre-update backup"
-  info "  • smart_restart.sh          — Player-aware restart"
-  info "  • manage.sh                 — Multi-instance management"
-  info "  • update/update-server.js   — Update server + mods"
-  info "  • services/api-server/      — minecraft-bot HTTP API wrapper"
+  info "  • rollback.sh:               Roll back to pre-update backup"
+  info "  • smart_restart.sh:          Player-aware restart"
+  info "  • manage.sh:                 Multi-instance management"
+  info "  • update/update-server.js:   Update server + mods"
+  info "  • services/api-server/:      minecraft-bot HTTP API wrapper"
   echo
   return 0
 }

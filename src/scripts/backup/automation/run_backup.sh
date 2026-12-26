@@ -174,7 +174,7 @@ case "$rc" in
     ;;
 esac
 
-# Retention runs after every backup, failed ones included (S-013): once the
+# Retention runs after every backup, failed ones included: once the
 # disk fills up every backup fails and nothing else would ever free space.
 bash "$CLEANUP_SCRIPT" || bk_log WARN "Backup cleanup failed."
 

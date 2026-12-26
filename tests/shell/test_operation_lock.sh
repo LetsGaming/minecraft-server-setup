@@ -49,7 +49,7 @@ test_mkdir_lock_is_not_taken_over_before_its_pid_is_written() {
   setup
   mkdir -p "$T/locks/operation_testinst.lock.d"
   try_mkdir_lock upgrade
-  assert_rc 1 "$RC" "a fresh lock with no pid yet is busy, not abandoned (S-030)"
+  assert_rc 1 "$RC" "a fresh lock with no pid yet is busy, not abandoned"
   touch -d "5 minutes ago" "$T/locks/operation_testinst.lock.d"
   try_mkdir_lock upgrade
   assert_rc 0 "$RC" "an old one without a pid is abandoned and taken over"

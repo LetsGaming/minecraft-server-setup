@@ -49,7 +49,7 @@ const { spawnSync } = require("child_process");
 const { parseArgs, exitOnHelp } = require("./lib/args");
 exitOnHelp("Usage: node upgrade-server.js <version> [--expect-unavailable=a,b] [--countdown=<seconds>] [--start-timeout=<seconds>] [--prune-plan=<id>]");
 
-/** Ceilings for each step of the job (S-015). Generous: a timeout here means wedged. */
+/** Ceilings for each step of the job. Generous: a timeout here means wedged. */
 const STEP_TIMEOUT_MS = {
   ops: 15 * 60_000,
   backup: 3 * 60 * 60_000,
@@ -193,7 +193,7 @@ function* upgradeSteps(deps, opts) {
   let unchecked = [];
   if (opts.version) {
     say("plan", "running", `Checking ${opts.version}`);
-    // After "--" (S-022): a version can never be read as a flag of update-server.
+    // After "--": a version can never be read as a flag of update-server.
     const planRun = yield* step(deps, "update", ["--plan", "--json", "--", opts.version]);
     plan = parseLines(planRun.stdout).find((l) => "ok" in l);
     if (planRun.code !== 0 || !plan || !plan.ok) {
@@ -284,7 +284,7 @@ function* upgradeSteps(deps, opts) {
       say("apply", "error", applyEnd?.error ?? "The install failed");
       return yield* rollback("apply_failed");
     }
-    // Mods whose update failed are still on their old build (S-014); say so
+    // Mods whose update failed are still on their old build; say so
     // and report them with the ones that had no build at all.
     // The install checked every mod again, so its "could not be checked" list
     // replaces the plan's. A mod the plan found without a build stays one.
@@ -532,7 +532,7 @@ function realDeps({ scriptsDir, serverPath, backupsPath, statusFile }) {
   return {
     run(kind, args) {
       const [cmd, script] = scripts[kind];
-      // S-015: every step has a ceiling, so one that hangs (a stalled download,
+      // Every step has a ceiling, so one that hangs (a stalled download,
       // a wedged JVM) cannot keep the server down and the lock held forever.
       const r = spawnSync(cmd, [script, ...args], {
         encoding: "utf8",
@@ -590,8 +590,8 @@ async function main() {
   const pruneOnly = args.bool("prune-only");
   const prunePlan = args.get("prune-plan");
   const version = pruneOnly ? null : args.get("version");
-  // S-022: a version like "--version=--yes" was read as a flag downstream and
-  // upgraded to the latest release instead of the one asked for.
+  // A version like "--version=--yes" would be read as a flag downstream and
+  // upgrade to the latest release instead of the one asked for.
   if (version !== null && !VERSION_RE.test(version)) {
     output.error(`Not a Minecraft version: ${JSON.stringify(version)}`);
     process.exit(2);

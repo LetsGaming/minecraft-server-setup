@@ -1,10 +1,10 @@
 #!/bin/bash
 # Server-side migrations, run by migrate.sh.
 #
-# migrate.sh used to bring the helper scripts and shared services up to date and
-# nothing else. The server's own files that the suite generated (the instance's
-# start.sh, its systemd unit) stayed as installed, so a change to them never
-# reached an existing server. Each migration here is one such change.
+# Replacing the helper scripts and shared services does not touch the files the
+# suite generated for the server itself (the instance's start.sh, its systemd
+# unit). Each migration here brings one change to those files to an existing
+# server.
 #
 # A migration is three functions, named after its id:
 #   sm_<id>_describe   one line for the preview and the list
@@ -109,9 +109,9 @@ _sm_section_limits() { # section unit
   awk -v want="[$1]" '/^\[/ { in_s = ($0 == want) } in_s && /^StartLimit/' "$2"
 }
 
-# S-016: systemd reads StartLimitIntervalSec/StartLimitBurst only in [Unit];
-# in [Service] they are ignored ("Unknown key name"), so units written with
-# them there never stopped a crash loop. Pending while any such line sits in
+# systemd reads StartLimitIntervalSec/StartLimitBurst only in [Unit]; in
+# [Service] they are ignored ("Unknown key name") and do not stop a crash
+# loop. Pending while any such line sits in
 # [Service], or while [Unit] has none at all.
 sm_unit_start_limits_check() {
   local unit
@@ -162,10 +162,10 @@ sm_unit_start_limits_apply() {
 
 # ── cron to systemd timers ──────────────────────────────────────────────────
 #
-# Setup used to put the hourly backup (and the scheduled restart) in the server
-# owner's crontab. They are systemd timers now (src/setup/management/timer_lib.sh).
-# This moves an existing install over: the timers are written and verified
-# first, and only then are exactly the suite's cron lines for this instance
+# An install may have the hourly backup (and the scheduled restart) in the
+# server owner's crontab, where setup uses systemd timers
+# (src/setup/management/timer_lib.sh). This moves such
+# an install over: the timers are written and verified first, and only then are exactly the suite's cron lines for this instance
 # removed. Other crontab lines are never touched, the old crontab is kept, and a
 # schedule that is not the suite's own is left for the operator (a manual step)
 # instead of being guessed at. The server is not restarted.

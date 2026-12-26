@@ -50,8 +50,7 @@ async function installVanillaServer(versionId, metadataUrl) {
   if (!serverUrl) throw new Error(`No vanilla server jar for ${versionId}`);
 
   const jarPath = path.join(outputDir, "server.jar");
-  // Verified against Mojang's manifest SHA-1, and refused without one (S-021):
-  // the upgrade path already failed closed here, setup skipped the check.
+  // Verified against Mojang's manifest SHA-1, and refused without one.
   if (!expectedSha) {
     throw new Error(`Mojang published no SHA-1 for the ${versionId} server jar; refusing it unverified.`);
   }
@@ -81,7 +80,7 @@ async function installFabricServer(versionId) {
   const installerPath = path.join(outputDir, installerJar);
   const url = `https://maven.fabricmc.net/net/fabricmc/fabric-installer/${installerVersion}/${installerJar}`;
 
-  // Verified against the checksum Fabric's maven publishes (S-021): this jar
+  // Verified against the checksum Fabric's maven publishes: this jar
   // is executed next.
   await downloadMavenVerified(url, installerPath);
 

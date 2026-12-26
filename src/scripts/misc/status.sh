@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/../common/server_control.sh"
 source "$SCRIPT_DIR/../common/archive_restore.sh"
 
 # Get the server running status and player list. RCON, the screen session and
-# systemd all count (S-030): a server reachable only by RCON is running too.
+# systemd all count: a server reachable only by RCON is running too.
 _running_rc=0
 server_is_running || _running_rc=$?
 

@@ -216,7 +216,7 @@ test("downloadToTemp cleans up when the body stream errors", async (t) => {
   assert.equal(fs.existsSync(temp), false);
 });
 
-test("downloadMavenVerified checks the repository's published checksum and fails closed (S-021)", async (t) => {
+test("downloadMavenVerified checks the repository's published checksum and fails closed", async (t) => {
   const url = "https://maven.example/net/fabricmc/fabric-installer/1.0/fabric-installer-1.0.jar";
   const { dir, lib } = inProcess(t, {
     [url]: { bodyBase64: b64("INSTALLER"), headers: {} },

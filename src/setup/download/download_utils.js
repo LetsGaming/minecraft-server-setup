@@ -117,7 +117,7 @@ function downloadFile(url, fileName, totalSize, opts = {}) {
         });
 
         // A dropped connection ends the response stream with an error; without
-        // a handler the partial file counted as a finished download (S-020).
+        // a handler the partial file would count as a finished download.
         response.data.on("error", (err) => {
           writer.destroy();
           fail(reject, err);
@@ -280,8 +280,7 @@ async function getVersionInfo(requestedVersion, allowSnapshot = false) {
  * Dynamically determine the required Java major version for a given
  * Minecraft version by querying the version's metadata from Mojang's API.
  *
- * This replaces the old hardcoded MINECRAFT_JAVA_MAP and works with both
- * the legacy 1.x.y format and the new YY.D.H format (26.1, 26.2, etc.).
+ * Works with both the 1.x.y format and the YY.D.H format (26.1, 26.2, etc.).
  */
 async function getJavaVersionFor(mcVersion) {
   const { metadataUrl } = await getVersionInfo(mcVersion);

@@ -798,8 +798,8 @@ function applyPlan({
     }
 
     // A region the engine cannot rewrite safely is left whole, in every folder.
-    // All three files are checked before any is touched (S-025): pruning the
-    // terrain while a damaged entities or poi file was skipped brought old
+    // All three files are checked before any is touched: pruning the
+    // terrain while a damaged entities or poi file is skipped would bring old
     // entities back into the regenerated chunks.
     const regionFile = path.join(dimDir, "region", region.regionName(rx, rz));
     if (!fs.existsSync(regionFile)) {

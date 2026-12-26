@@ -1,10 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 
-# Replaces unpack_modpack.js — extracts the downloaded server pack into the
+# Extracts the downloaded server pack into the
 # instance dir and moves any separately-downloaded mods into place. Uses the
-# system `unzip` (installed by download_packages.sh), which lets us drop the
-# `unzipper` npm dependency entirely.
+# system `unzip` (installed by download_packages.sh), so no npm
+# dependency is needed for this.
 
 # shellcheck source=src/scripts/common/out.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"

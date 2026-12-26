@@ -3,7 +3,7 @@
 
 // Makes sure variables.json has a usable API key before the wrapper is
 // deployed. A wrapper started without one exits at once and systemd restarts it
-// forever (`--default --api-server` used to write an empty key). A key that
+// forever. A key that
 // is already long enough is kept. The key is never printed.
 //
 // Usage: node ensure_api_key.js <path-to-variables.json>

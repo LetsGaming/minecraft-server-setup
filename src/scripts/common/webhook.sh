@@ -65,7 +65,7 @@ notify() {
   local timestamp
   timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-  # Require jq for safe JSON construction — abort silently if unavailable
+  # Require jq for safe JSON construction: abort silently if unavailable
   if ! command -v jq &>/dev/null; then
     warn "[webhook] jq not found: notification skipped. Install jq to enable webhooks."
     return 0
@@ -74,7 +74,7 @@ notify() {
   local payload
   # Detect if it's a Discord webhook
   if [[ "$WEBHOOK_URL" == *"discord.com/api/webhooks"* || "$WEBHOOK_URL" == *"discordapp.com/api/webhooks"* ]]; then
-    # Discord embed format — all string values escaped by jq via --arg
+    # Discord embed format: all string values escaped by jq via --arg
     payload=$(jq -nc \
       --arg     title  "$title"     \
       --arg     desc   "$message"   \

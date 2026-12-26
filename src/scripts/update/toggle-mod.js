@@ -2,7 +2,7 @@
 //
 // Disables or re-enables an installed mod without uninstalling it: moves its
 // jar between mods/ and mods/disabled/ so the loader does (or doesn't) load
-// it, but leaves its downloaded_versions.json entry untouched — it's still
+// it, but leaves its downloaded_versions.json entry untouched: it's still
 // "installed" for update-checking purposes either way. Reversible; takes
 // effect on the server's next start.
 //
@@ -15,8 +15,8 @@
 const fs = require("fs");
 const output = require("./lib/out");
 const path = require("path");
-// Serialized with other mod changes and with restore, rollback and upgrade
-// (S-024): re-runs this script under the instance's operation lock.
+// Serialized with other mod changes and with restore, rollback and upgrade:
+// re-runs this script under the instance's operation lock.
 require("./lib/args").exitOnHelp("Usage: node toggle-mod.js <slug-or-project-id> --enable|--disable [--json]");
 require("./lib/opLock").guardModOperation();
 const { parseArgs } = require("./lib/args");

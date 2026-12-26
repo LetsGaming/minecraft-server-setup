@@ -11,7 +11,7 @@ const {
   getModLoader,
   apiGet,
 } = require("./download_utils");
-// The upgrade path's downloader (S-020): a safe file name, verified hashes, a
+// The upgrade path's downloader: a safe file name, verified hashes, a
 // size cap and an atomic rename, so setup gets the same guarantees.
 const {
   safeFilenameFromUrl,
@@ -160,7 +160,7 @@ async function downloadModrinthProject(projectId, mcVersion, loader, downloadDir
     }
 
     // The name comes from the URL, reduced to one plain file name; the API's
-    // own filename field was joined onto the path as it came.
+    // own filename field is not trusted as a path.
     const fileName = safeFilenameFromUrl(file.url);
     const outputPath = path.join(downloadDir, fileName);
     console.log(`Downloading ${fileName} to ${downloadDir}...`);

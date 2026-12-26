@@ -17,7 +17,7 @@ create_backup() {
     BACKUP_ARCHIVE="${BACKUP_PARENT}/${BACKUP_BASE}.tar.zst"
     part="${BACKUP_PARENT}/.${BACKUP_BASE}.tar.zst.part"
     log "Creating archive: $(basename "$BACKUP_ARCHIVE")"
-    # umask 077 (S-029): the archive holds common/variables.txt and its secrets.
+    # umask 077: the archive holds common/variables.txt and its secrets.
     ( umask 077; run_cmd tar -C "$BACKUP_PARENT" -I 'zstd -3' -cf "$part" "$(basename "$TARGET_SCRIPTS_DIR")" ) || rc=$?
   else
     BACKUP_ARCHIVE="${BACKUP_PARENT}/${BACKUP_BASE}.tar.gz"

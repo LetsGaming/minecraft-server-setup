@@ -2,7 +2,8 @@
 
 `src/scripts/update/upgrade.sh <version>` moves an instance to a new Minecraft
 version as one supervised job. The dashboard starts it through the API wrapper;
-it works the same from SSH.
+it works the same from SSH. It stops and starts the server through `systemctl`, so it
+needs a host with systemd (see the [readme](../readme.md#hosts-without-systemd)).
 
 ## What it does
 
@@ -64,6 +65,8 @@ in `common/utils.sh`). `restore.sh`, `rollback.sh`, `backup.sh`, backup cleanup,
 same lock, so none of them can run while an upgrade does (a stop or restart asked for in that
 window exits `75`). Scripts the job starts itself
 pass because it exports `MC_OPERATION_LOCK_HELD=1`. A refused run exits `75`.
+`maintenance.sh` holds the lock only around its two restarts, so backups and an upgrade can run
+while maintenance mode is on.
 
 ## Lifecycle events
 

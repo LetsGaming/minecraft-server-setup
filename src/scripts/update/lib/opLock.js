@@ -1,11 +1,11 @@
 // scripts/update/lib/opLock.js
 //
-// The instance's operation lock for the mod scripts (S-024). The shell
+// The instance's operation lock for the mod scripts. The shell
 // scripts (restore, rollback, upgrade) take it through acquire_operation_lock
-// in common/utils.sh; the mod scripts took none, so a dashboard mod change
-// could land in the middle of an upgrade's apply or rollback and garble the
-// manifest. Node has no flock, so a script that needs the lock re-runs
-// itself under flock(1) on the same lock file and exits with its status.
+// in common/utils.sh; without it a dashboard mod change could land in the middle
+// of an upgrade's apply or rollback and garble the manifest.
+// Node has no flock, so a script that needs the lock re-runs itself under
+// flock(1) on the same lock file and exits with its status.
 // Where flock(1) is missing the shell side falls back to a mkdir lock
 // (<lock>.d holding a pid file); this side does the same, so the two still
 // exclude each other. If no lock can be taken the script does not run.

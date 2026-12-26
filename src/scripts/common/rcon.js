@@ -28,12 +28,12 @@ function encodePacket(id, type, body) {
 function decodePacket(buf) {
   if (buf.length < 14) return null;
   const length = buf.readInt32LE(0);
-  // BUG-02: reject negative/oversized lengths. Without this a corrupt or
+  // Reject negative/oversized lengths. Without this a corrupt or
   // hostile packet with a negative length passes `buf.length < 4 + length`
   // (e.g. 4 + -1 = 3) and yields a silent empty/garbage body. A valid RCON
   // packet is >= 10 bytes and in practice never exceeds 4 KB.
   // A full Minecraft reply carries 4096 body bytes, so its length is 4106;
-  // the old 4096 cap never decoded one and every long reply timed out. A
+  // so a 4096 cap would never decode one and every long reply would time out. A
   // length no packet can have means the stream is out of step: an error, not
   // "wait for more".
   if (length < 10 || length > 64 * 1024) throw new Error(`RCON framing error (length ${length})`);
@@ -107,7 +107,7 @@ function rconCommand(host, port, password, command, timeoutMs = 5000) {
         } else if (packet.id === COMMAND_ID) {
           collected += packet.body;
         } else if (packet.id === SENTINEL_ID) {
-          // Reached the end marker — the full response has been collected.
+          // Reached the end marker: the full response has been collected.
           cleanup();
           resolve(collected);
           return;
@@ -120,10 +120,10 @@ function rconCommand(host, port, password, command, timeoutMs = 5000) {
       reject(new Error(`RCON connection error: ${err.message}`));
     });
 
-    // S-010: a server that closes the connection before answering (shutting
-    // down, or RCON going away) left this promise unsettled, so Node exited 0
-    // with no output and the caller took that as success. A close before the
-    // answer is a failure; after it, rejecting a settled promise is a no-op.
+    // A server can close the connection before answering (shutting down, or
+    // RCON going away). Unsettled, this promise would let Node exit 0 with no
+    // output, which reads as success. A close before the answer is a failure;
+    // after it, rejecting a settled promise is a no-op.
     client.on("close", () => {
       if (timer) clearTimeout(timer);
       reject(new Error("RCON connection closed before the server answered"));

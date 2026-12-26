@@ -4,7 +4,7 @@
 # create_restart_job.sh on hosts where systemd is running; cron_lib.sh stays for
 # hosts without it.
 #
-# Units are written as the SEC-03 pattern of create_service.sh does: streamed to
+# Units are written the way create_service.sh writes them: streamed to
 # `sudo tee` on stdin, never staged in /tmp. They run as the server owner and
 # carry none of the sandboxing options (NoNewPrivileges, PrivateTmp,
 # ProtectSystem): the jobs call `sudo -n systemctl` and talk to screen's sockets

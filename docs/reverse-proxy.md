@@ -4,7 +4,7 @@
 
 The examples use port `3030`, the `API_SERVER.PORT` in `variables.example.json`; use yours. With a proxy in front, make the wrapper listen on loopback only, so the plain-HTTP port is not reachable from outside: add `Environment="MC_BIND_HOST=127.0.0.1"` and `Environment="MC_TRUST_PROXY=true"` to its unit (`sudo systemctl edit <install>-api-server`), or close the port in your firewall.
 
-> The bundled web interface (`minecraft-server-manager`, port 3001) was retired and no longer needs a vhost. If you still have one configured, remove it — see [retiring-web-interface.md](retiring-web-interface.md).
+> The bundled web interface (`minecraft-server-manager`, port 3001) was retired and no longer needs a vhost. If you still have one configured, remove it (see [retiring-web-interface.md](retiring-web-interface.md)).
 
 ## nginx example
 

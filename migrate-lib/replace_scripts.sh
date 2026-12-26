@@ -11,7 +11,7 @@
 replace_instance_scripts() {
 echo; echo -e "${BOLD}Step 4: Replace per-instance scripts${NC}"
 
-# Next to the scripts, not in /tmp: it holds variables.txt (S-019).
+# Next to the scripts, not in /tmp: it holds variables.txt.
 PRESERVE_DIR="${TARGET_SCRIPTS_DIR%/}.preserve.$$"
 rm -rf -- "$PRESERVE_DIR"
 ( umask 077; mkdir -p -- "$PRESERVE_DIR" )
@@ -70,24 +70,23 @@ if [[ -f "$_legacy_api/api-server-config.json" ]]; then
     run_cmd cp -a "$_legacy_api/api-server-config.json" "$_root_api/api-server-config.json"
     log "Rescued legacy api-server-config.json → $_root_api/"
   else
-    warn "Legacy per-instance api-server/ has a config — it will be removed."
+    warn "Legacy per-instance api-server/ has a config. It will be removed."
     info "A copy remains in the backup archive; the root-level service keeps its own config."
   fi
 fi
 # A pre-services install may still have a per-instance copy of the retired web
-# interface under scripts/. It used to have its config rescued into the
-# root-level deployment; there is no longer a live deployment to rescue it into.
-# Step 1's archive holds the whole tree, so nothing is lost — say where.
+# interface under scripts/. Its config is not moved anywhere: there is no live
+# deployment to take it. Step 1's archive holds the whole tree, so nothing is lost: say where.
 _legacy_mgr="$TARGET_SCRIPTS_DIR/minecraft-server-manager"
 if [[ -d "$_legacy_mgr" ]]; then
-  warn "Legacy per-instance web interface found — it will be removed."
+  warn "Legacy per-instance web interface found. It will be removed."
   info "The web interface was retired; its config (including users.json) is in"
   info "the pre-migration backup archive if you still need it."
 fi
 
-# Build the new tree next to the old one and swap it in at the end (S-019):
-# deleting first and copying after left an empty or partial scripts folder
-# whenever the copy failed (a full disk), with the server already stopped.
+# Build the new tree next to the old one and swap it in at the end, so a copy
+# that fails (a full disk) leaves the scripts folder whole while the server is
+# stopped.
 STAGING_SCRIPTS_DIR="${TARGET_SCRIPTS_DIR%/}.migrate-staging.$$"
 note "Copying new per-instance scripts..."
 $DRY_RUN || { rm -rf -- "$STAGING_SCRIPTS_DIR"; mkdir -p -- "$STAGING_SCRIPTS_DIR"; cp -a "$NEW_SCRIPTS_SOURCE/." "$STAGING_SCRIPTS_DIR/"; }
@@ -95,7 +94,7 @@ $DRY_RUN || { rm -rf -- "$STAGING_SCRIPTS_DIR"; mkdir -p -- "$STAGING_SCRIPTS_DI
 # A checkout from the submodule days can still hold src/scripts/api-server/ or
 # src/scripts/minecraft-server-manager/: git leaves a removed submodule's folder
 # behind as untracked files. They were copied along above and do not belong in
-# the instance's scripts; left in, every later run reported them again.
+# the instance's scripts; left in, every later run would report them again.
 for _legacy in "${LEGACY_COMPONENTS[@]}"; do
   if [[ -d "$STAGING_SCRIPTS_DIR/$_legacy" ]]; then
     # :? aborts if STAGING_SCRIPTS_DIR is somehow empty, preventing rm -rf /<name>
@@ -154,7 +153,7 @@ for entry in "${JSON_CONFIGS[@]:-}"; do
       info "Merged: $f ($nk new key(s))"
     else
       $DRY_RUN || cp -a "$preserved" "$deployed"
-      warn "node not found — kept existing $f (new keys not merged)"
+      warn "node not found: kept existing $f (new keys not merged)"
     fi
   else
     $DRY_RUN || cp -a "$preserved" "$deployed"
@@ -186,7 +185,7 @@ run_replace_scripts() {
     replace_instance_scripts
   else
     echo; echo -e "${BOLD}Step 4: Replace per-instance scripts${NC}"
-    log "No per-instance changes — scripts left untouched"
+    log "No per-instance changes: scripts left untouched"
   fi
   return 0
 }

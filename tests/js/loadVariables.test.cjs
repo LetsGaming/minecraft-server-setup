@@ -55,13 +55,13 @@ test("a webhook event no script sends is warned about; known ones are not", () =
   assert.doesNotMatch(text, /"backup_failed"|"storage_warning"/);
 });
 
-test("TARGET_DIR_NAME must be a plain folder name (S-001)", () => {
+test("TARGET_DIR_NAME must be a plain folder name", () => {
   for (const bad of [".", "..", "a/b", "../x", "~"]) {
     assert.throws(() => load({ ...BASE, TARGET_DIR_NAME: bad }), /TARGET_DIR_NAME/);
   }
 });
 
-test("the example's API key placeholder is refused (S-018)", () => {
+test("the example's API key placeholder is refused", () => {
   assert.throws(
     () => load({ ...BASE, API_SERVER: { ENABLED: true, API_KEY: "replace-with-a-long-random-secret" } }),
     /placeholder/,

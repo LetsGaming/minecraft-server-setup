@@ -70,7 +70,7 @@ confirm_plan() {
       $NEEDS_INSTANCE_MOVE && echo "       mv  $BASE_DIR/$INSTANCE_NAME  →  $BASE_DIR/instances/$INSTANCE_NAME"
       $NEEDS_API_MOVE      && echo "       mv  $BASE_DIR/api-server  →  $BASE_DIR/services/api-server"
       $NEEDS_MANAGER_RETIRE && echo "       retire the bundled web interface (stop/disable/remove its unit,"
-      $NEEDS_MANAGER_RETIRE && echo "              rename its deployment to *.retired — nothing is deleted)"
+      $NEEDS_MANAGER_RETIRE && echo "              rename its deployment to *.retired; nothing is deleted)"
       $NEEDS_INSTANCE_MOVE && echo "     Updates SERVER_PATH in variables.txt and patches systemd unit files"
       $NEEDS_INSTANCE_REPAIR && echo "     Finishes an interrupted move: updates SERVER_PATH in variables.txt and patches systemd unit files"
     fi
@@ -91,7 +91,7 @@ confirm_plan() {
         done
       fi
     else
-      echo "  4. Skip per-instance scripts (nothing changed — left untouched)"
+      echo "  4. Skip per-instance scripts (nothing changed, left untouched)"
     fi
     if $NEEDS_API_UPDATE; then
       echo "  5. Install API wrapper release $API_TO in $API_DIR"

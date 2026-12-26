@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-# Replaces agree_eula.js — flips eula=<x> to eula=true in the instance's
+# Flips eula=<x> to eula=true in the instance's
 # eula.txt, creating the file if the server jar hasn't generated it yet.
 
 : "${MAIN_DIR:?MAIN_DIR not set}"

@@ -37,7 +37,7 @@ const readline = require("readline");
 const { spawn, execFile, execSync, execFileSync } = require("child_process");
 const { jabbaInstallCommand } = require("./lib/jabba");
 const axios = require("axios");
-// S-015: a half-open connection must not hang this script forever, least of
+// A half-open connection must not hang this script forever, least of
 // all during an upgrade, with the server stopped and the lock held. File
 // downloads set their own deadlines (lib/download.js).
 axios.defaults.timeout = axios.defaults.timeout || 30_000;
@@ -90,8 +90,8 @@ function loadVariables() {
   return readVariables(VARIABLES_PATH);
 }
 
-// A corrupt manifest is an error (S-024): read as {}, the next save kept only
-// gameVersion and dropped every mod entry.
+// A corrupt manifest is an error: read as {}, the next save would keep only
+// gameVersion and drop every mod entry.
 function readDownloadedVersions() {
   return readManifest(DOWNLOADED_VERSIONS_PATH, { missingOk: true });
 }
@@ -243,7 +243,7 @@ function backupServer() {
 
 // ── Java auto-install ─────────────────────────────────────────────────────
 
-// SEC-02: install Jabba without `curl | bash`. Download the installer, verify
+// Install Jabba without `curl | bash`. Download the installer, verify
 // its SHA-256 against a pinned value (overridable via JABBA_INSTALL_SHA256),
 // then run it. Uses the maintained Jabba-Team fork, not the abandoned shyiko
 // repo. Keep the pinned hash in sync with src/vanilla/download/install_jabba.sh.
@@ -252,8 +252,8 @@ function installJabbaVerified() {
   const crypto = require("crypto");
   const installUrl =
     process.env.JABBA_INSTALL_URL ||
-    // Jabba 0.15.0, by commit (S-027): the pinned hash below is of this exact
-    // file, and a branch URL broke every install the day upstream changed it.
+    // Jabba 0.15.0, by commit: the pinned hash below is of this exact
+    // file, and a branch URL would break every install as soon as upstream changed it.
     "https://raw.githubusercontent.com/Jabba-Team/jabba/b045bf217b9e2890c37a767097d7d2e8f147ad97/install.sh";
   const expectedSha =
     process.env.JABBA_INSTALL_SHA256 ||
@@ -298,7 +298,7 @@ function jabbaJdkDir() {
 
 /**
  * Order Jabba JDK names ("temurin@21.0.10") by their version numbers, newest
- * first. A plain string sort put 21.0.9 after 21.0.10 (S-030).
+ * first. A plain string sort would put 21.0.9 after 21.0.10.
  */
 function compareJdkNames(a, b) {
   const nums = (n) => (n.split("@")[1] ?? "").split(/[.+_-]/).map((x) => Number.parseInt(x, 10) || 0);
@@ -320,10 +320,9 @@ function findInstalledJava(requiredJava) {
 }
 
 /**
- * Point the server's JAVA= at `javaBin` (S-007). Vanilla installs launch
- * ${JAVA} from <server>/variables.txt, which setup wrote once; an upgrade to
- * a version that needs a newer Java installed that JDK and then started the
- * old one, so it always failed and rolled back. The line lives in the server
+ * Point the server's JAVA= at `javaBin`. Vanilla installs launch
+ * ${JAVA} from <server>/variables.txt, which setup writes once, so an upgrade
+ * to a version that needs a newer Java has to rewrite it. The line lives in the server
  * folder, so the job's restore puts the old one back if the upgrade fails.
  * Installs whose start does not read JAVA= are left alone.
  */
@@ -390,7 +389,7 @@ async function ensureJavaVersion(mcVersion) {
     execFileSync(
       file,
       fileArgs,
-      // S-015: a JDK install that stalls must not hold the upgrade forever.
+      // A JDK install that stalls must not hold the upgrade forever.
       { stdio: childStdio(), timeout: 20 * 60_000 },
     );
     console.log(`Java ${requiredJava} installed.`);
@@ -430,7 +429,7 @@ async function updateFabric(versionId, serverPath) {
   const installerJar = `fabric-installer-${installerVer}.jar`;
   const installerPath = path.join(serverPath, installerJar);
   const url = `https://maven.fabricmc.net/net/fabricmc/fabric-installer/${installerVer}/${installerJar}`;
-  // Verified against the checksum Fabric's maven publishes (S-021): this jar
+  // Verified against the checksum Fabric's maven publishes: this jar
   // is executed next.
   await downloadMavenVerified(url, installerPath);
   const javaVersion = await getJavaVersionFor(versionId);
@@ -723,9 +722,9 @@ async function main() {
   }
 
   const requested = args.get("version");
-  // S-022: the version must look like one, and --apply must be told which:
-  // defaulting to "latest" there turned a mangled argument into an upgrade to
-  // a version nobody chose.
+  // The version must look like one, and --apply must be told which: defaulting
+  // to "latest" there would turn a mangled argument into an upgrade to a
+  // version nobody chose.
   if (requested !== null && requested !== "latest" && !/^[0-9A-Za-z][0-9A-Za-z._+-]{0,39}$/.test(requested)) {
     emit({ ok: false, error: `Not a Minecraft version: ${JSON.stringify(requested)}` });
     output.error(`Not a Minecraft version: ${JSON.stringify(requested)}`);

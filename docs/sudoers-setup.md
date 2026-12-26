@@ -67,7 +67,7 @@ Replace `mcbot` and `minecraft` with your actual application and server users.
 > the machine; the second matches `systemctl stop minecraft-server-a.service
 > sshd.service`, any unit as root. Replace them with the rules above.
 
-> **Removed in v3.x (SEC-03):** the old `MC_DEPLOY` alias granted
+> **Removed in v3.x:** the old `MC_DEPLOY` alias granted
 > `mv /tmp/minecraft-*.service /etc/systemd/system/` to the app user. Because
 > `/tmp` is world-writable and that filename was attacker-choosable, it allowed
 > the app user to install an arbitrary root systemd unit. Service files are now
@@ -111,5 +111,5 @@ If either command asks for a password, the sudoers entry is not applied correctl
 - Restore under sudo has no terminal, so it refuses `--with-scripts` and `--install-units`: an archive can never put back scripts or systemd units through the wrapper, even though the rule's wildcard would let those flags through. Those two steps need an admin at a terminal.
 - **The scripts folder must be owned by `minecraft` and not writable by `mcbot`**, and `mcbot` must not be able to write anywhere the server loads code from (`plugins/`, `mods/`, the scripts). Otherwise these grants let it run anything as `minecraft`.
 - Never grant `ALL=(minecraft) NOPASSWD: ALL`, or a bare `/usr/bin/screen`: `screen -dm bash -c …` is a shell.
-- Never grant a `mv`/`cp`/`tee` from a world-writable location (e.g. `/tmp`) into `/etc/systemd/system/` — that is an arbitrary-root-unit install.
+- Never grant a `mv`/`cp`/`tee` from a world-writable location (e.g. `/tmp`) into `/etc/systemd/system/`. That is an arbitrary-root-unit install.
 - `visudo` validates syntax before writing; a malformed sudoers file can lock you out of `sudo` entirely, so always use it instead of editing the file directly.

@@ -994,7 +994,7 @@ test("a chunk with no InhabitedTime reads as undefined", () => {
   assert.equal(r.inhabited, undefined);
 });
 
-test("terrain is not pruned when the region's entities file cannot be rewritten safely (S-025)", withServer((s) => {
+test("terrain is not pruned when the region's entities file cannot be rewritten safely", withServer((s) => {
   fx.writeLevelDat(s.worldDir, 100_000, 100_000);
   const regionFile = s.regionFile(null, "region", 0, 0);
   fx.writeRegion(regionFile, 0, 0, [chunk(0, 0, 0), chunk(1, 0, 90), chunk(2, 0, 90)]);

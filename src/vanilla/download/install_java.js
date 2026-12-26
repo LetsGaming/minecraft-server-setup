@@ -31,8 +31,7 @@ function getLatestJabbaCandidate(javaVersion) {
       throw new Error(`No Jabba candidates found for Java ${javaVersion}`);
 
     // Sort by the actual version after '@', newest first. A lexicographic
-    // sort is wrong here: "17.0.9" sorts AFTER "17.0.10" as strings, so the
-    // old `.sort().reverse()[0]` silently picked an older patch release.
+    // sort is wrong here: "17.0.9" sorts AFTER "17.0.10" as strings.
     const semver = require("semver");
     const verOf = (candidate) => {
       const raw = candidate.split("@")[1] || "";
@@ -90,7 +89,7 @@ function setServerVariable(candidate) {
   console.log(`JAVA variable set to: ${javaBin}`);
 }
 
-// Entry point — now async to support dynamic Java version lookup
+// Entry point, async for the dynamic Java version lookup.
 (async () => {
   let mcVersion = JAVA.SERVER.VANILLA.VERSION;
   if (!mcVersion) {

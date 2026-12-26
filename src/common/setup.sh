@@ -29,11 +29,9 @@ _PRE_CRONTAB_EXISTED=false
 _PRE_API_CONFIG_COPY=""
 
 # Validate variables.json once, up front, and export the two fields the setup
-# steps need (INSTANCE_NAME, TARGET_DIR_NAME). Previously the first call to
-# loadVariables() happened implicitly inside create_directories.js; now that the
-# early steps are bash, we resolve + validate here instead. loadVariables()
-# throws on an invalid config, so a bad variables.json fails fast here rather
-# than after downloading a whole modpack.
+# steps need (INSTANCE_NAME, TARGET_DIR_NAME). The early steps are bash, so the config is
+# loaded and validated here. loadVariables() throws on an invalid config, so a
+# bad variables.json fails fast here rather than after downloading a whole modpack.
 
 resolve_instance_vars() {
   # Already resolved (e.g. both setup flows share run_setup_startup)
@@ -215,8 +213,7 @@ run_cleanup() {
   # These files are written into the source tree during setup and contain
   # secrets (RCON password, API key, CurseForge key). They have already been
   # copied into the deployed instance dir, so remove the source-tree copies on
-  # the success path too; previously only run_rollback removed variables.txt,
-  # leaving secrets in the working tree after a successful run.
+  # the success path too, not only in run_rollback.
   run_or_echo "sudo rm -f \"$SCRIPT_DIR/src/scripts/common/variables.txt\""
   run_or_echo "sudo rm -rf \"$SCRIPT_DIR/src/scripts/common/downloaded_versions.json\""
   run_or_echo "sudo rm -rf \"$SCRIPT_DIR/src/scripts/common/curseforge.txt\""

@@ -36,7 +36,7 @@ verify_migration() {
     if [[ -f "$API_DIR/dist/index.js" ]]; then
       log "services/api-server/dist/index.js present"
     else
-      err "services/api-server/dist/index.js is missing — the API wrapper will not start"
+      err "services/api-server/dist/index.js is missing; the API wrapper will not start"
       verify_ok=false
     fi
   fi

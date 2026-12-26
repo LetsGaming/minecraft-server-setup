@@ -29,7 +29,7 @@ _lock_dir() {
 # _lock_dir_stale <held-dir>
 # True when a mkdir lock's holder is gone. An empty pid file is a holder that
 # made the directory and has not written its pid yet, not an abandoned lock:
-# taking it over then let two processes hold the lock (S-030). It only counts
+# taking it over would let two processes hold the lock. It only counts
 # as abandoned once it is more than a minute old.
 _lock_dir_stale() {
   local held="$1" other

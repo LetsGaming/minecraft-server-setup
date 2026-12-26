@@ -29,7 +29,7 @@ async function fakeServer(onCommand) {
   return { port: server.address().port, close: () => new Promise((r) => server.close(r)) };
 }
 
-test("a server that hangs up without answering is a failure, not an empty success (S-010)", async () => {
+test("a server that hangs up without answering is a failure, not an empty success", async () => {
   const srv = await fakeServer((sock) => sock.destroy());
   try {
     await assert.rejects(rconCommand("127.0.0.1", srv.port, "pw", "save-off", 2000), /closed before/);

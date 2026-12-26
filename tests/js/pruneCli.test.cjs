@@ -341,7 +341,7 @@ test("--tile refuses a bad request and a region that does not exist", withSetup(
   assert.equal(s.run(["--tile", "--dimension=the_end", "--rx=0", "--rz=0"]).last.code, "no_region");
 }));
 
-test("--apply refuses without a backup behind it (S-025)", withSetup((s) => {
+test("--apply refuses without a backup behind it", withSetup((s) => {
   const { last: scan } = s.run(["--scan", `--params=${JSON.stringify(LEAN)}`]);
   const r = s.run(["--apply", `--plan=${scan.id}`]);
   assert.equal(r.last.ok, false);

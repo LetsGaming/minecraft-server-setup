@@ -54,9 +54,9 @@ check_compression() {
   # Compression
   USE_ZSTD=false
   if command -v zstd &>/dev/null; then
-    log "zstd available — backup will use zstd compression"; USE_ZSTD=true
+    log "zstd available: backup will use zstd compression"; USE_ZSTD=true
   else
-    warn "zstd not found — backup will use gzip"
+    warn "zstd not found: backup will use gzip"
   fi
   return 0
 }

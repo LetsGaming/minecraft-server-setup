@@ -60,8 +60,7 @@ session_running() {
 # _screen_escape <text>: one console line, safe for `screen -X stuff`.
 # Control characters are dropped (a CR or LF would type a second command),
 # and \ ^ $ are escaped: stuff turns ^M and \015 into Enter and expands
-# $VAR, so text like "hi^Mop Mallory" ran a second command (S-026, the
-# wrapper's W-001).
+# $VAR, so unescaped text like "hi^Mop Mallory" would run a second command.
 _screen_escape() {
   local s="${1//[[:cntrl:]]/}"
   s="${s//\\/\\\\}"
@@ -363,8 +362,8 @@ wait_for_save_completion() {
 
   local waited
   for ((waited = 0; waited < timeout; waited++)); do
-    # The server's own line only (S-009): the old bare "Saved" also matched
-    # any player who typed the word in chat.
+    # The server's own line only: a bare "Saved" would also match any player
+    # who types the word in chat.
     if _log_has_since "$offset" "$SAVED_LINE_RE"; then
       echo "Save completed."
       return 0
@@ -380,7 +379,7 @@ save_and_wait() {
   local offset
   offset=$(_log_size)
   send_message "Saving the server now to ensure no data is lost..." || true
-  # flush (S-009): without it, 1.17+ logs "Saved the game" while chunk
+  # flush: without it, 1.17+ logs "Saved the game" while chunk
   # writes are still queued, and a backup can copy torn region files. On a big
   # or modded world the flush takes longer than rcon.js's default timeout, so
   # it gets SAVE_TIMEOUT_SECONDS, and a timeout is a failed save.

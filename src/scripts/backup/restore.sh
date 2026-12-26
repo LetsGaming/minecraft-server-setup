@@ -129,7 +129,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# S-004: run without a terminal (through sudo by the wrapper), nothing may be
+# Run without a terminal (through sudo by the wrapper), nothing may be
 # chosen implicitly: not "the newest archive" (which anyone who can write into
 # the backups folder decides) and not a "y" read from stdin.
 if [[ ! -t 0 ]] && [[ -z "$SPECIFIC_BACKUP" || "$SKIP_CONFIRMATION" != true ]]; then
@@ -210,7 +210,7 @@ else
 fi
 
 [[ -n "${BACKUP_TO_RESTORE:-}" && -e "$BACKUP_TO_RESTORE" ]] || { error "No suitable backup found."; exit 1; }
-# From here on every check and the extraction use the opened inode (S-004).
+# From here on every check and the extraction use the opened inode.
 archive_open_trusted "$BACKUP_TO_RESTORE" || exit 1
 # A name chosen by the script, not the operator, must be backed by its sidecar
 # (hash checked on the opened inode) or its mtime; a renamed archive is not
@@ -241,9 +241,9 @@ fi
 # once extraction succeeded, so a failure leaves the current world untouched.
 STAGING_DIR="${SERVER_PATH%/}.restore-staging.$$"
 SWAPPED=false
-# Puts the original back if a signal lands mid-swap (S-031), and releases the
-# operation lock this trap would otherwise have replaced (S-030). The archive's
-# .mc-meta is only removed once the restored tree is live (F21).
+# Puts the original back if a signal lands mid-swap, and releases the
+# operation lock this trap would otherwise have replaced. The archive's
+# .mc-meta is only removed once the restored tree is live.
 _restore_exit() {
     local rc=$?
     trap - EXIT
@@ -261,12 +261,12 @@ trap 'exit 143' TERM
 info "Restoring backup..."
 extract_archive_fd "$AR_FD" "$AR_FORMAT" "$STAGING_DIR" || exit 1
 scan_staged_tree "$STAGING_DIR" || exit 1
-# Hourly archives hold no jars, older archives hold dangling jar links (S-002,
-# S-003); either way the restored tree gets runnable jars before it goes live,
-# and after that no symlink may leave the tree at all.
+# Hourly archives hold no jars, legacy archives hold dangling jar links; either
+# way the restored tree gets runnable jars before it goes live, and after that
+# no symlink may leave the tree at all.
 complete_staged_jars "$STAGING_DIR" "$SERVER_PATH"
 scan_staged_tree "$STAGING_DIR" strict || exit 1
-# Logs, crash reports and the event ledger are never in a backup (D5); they
+# Logs, crash reports and the event ledger are never in a backup; they
 # are taken from the live tree so a restore does not destroy them.
 # shellcheck disable=SC2086
 carry_over_live "$SERVER_PATH" "$STAGING_DIR" ${RESTORE_CARRY_OVER:-}
@@ -291,7 +291,7 @@ if [[ -d "$META_DIR" ]]; then
   TARGET_DIR_NAME="$(basename "$BASE_DIR")"
 
   # 1. Scripts tree. These run as this user (and some through sudo grants), so
-  # they are only replaced when someone asked for it (S-004): --with-scripts,
+  # they are only replaced when someone asked for it: --with-scripts,
   # or a "y" at a terminal.
   restore_scripts=$WITH_SCRIPTS
   if [[ -d "$META_DIR/scripts" ]] && ! $restore_scripts && [[ -t 0 ]]; then

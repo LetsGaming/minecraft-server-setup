@@ -256,7 +256,7 @@ test(
   }),
 );
 
-// S-007: an upgrade that needs a newer Java points the server at it.
+// An upgrade that needs a newer Java points the server at it.
 test("setServerJava rewrites JAVA= in the server's variables.txt, and only there", () => {
   const { setServerJava } = require("../../src/scripts/update/update-server.js");
   const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "java-"));

@@ -432,7 +432,7 @@ async function main() {
       fail("plan_missing", "That plan does not exist any more. Scan again.");
     }
     if (serverIsRunning(vars)) fail("server_running", "The server must be stopped before chunks are deleted.");
-    // S-025: deleting chunks cannot be undone, so it only runs with a backup
+    // Deleting chunks cannot be undone, so it only runs with a backup
     // behind it: inside the upgrade job (update/upgrade.sh --prune-only), which
     // takes one first and passes its path, or by hand with --backup=<archive>.
     const problem = backupProblem(args.get("backup") ?? process.env.MC_PRUNE_BACKUP, vars);

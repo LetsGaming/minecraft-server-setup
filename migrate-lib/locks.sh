@@ -14,7 +14,7 @@ acquire_migration_locks() {
   [[ -n "${INSTANCE_LOCK_DIR:-}" ]] && dirs+=("$INSTANCE_LOCK_DIR")
   [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR/minecraft" ]] && dirs+=("$XDG_RUNTIME_DIR/minecraft")
   dirs+=("$TARGET_SCRIPTS_DIR/.locks")
-  command -v flock &>/dev/null || { warn "flock not found — cannot check for a running operation"; return 0; }
+  command -v flock &>/dev/null || { warn "flock not found, cannot check for a running operation"; return 0; }
   for dir in "${dirs[@]}"; do
     ( umask 077; mkdir -p "$dir" ) || continue
     lock="$dir/operation_${INSTANCE_NAME}.lock"

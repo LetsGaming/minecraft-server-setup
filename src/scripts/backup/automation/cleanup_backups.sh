@@ -189,7 +189,7 @@ delete_old_archives() {
     bk_log WARN "$max_var is not set or invalid (value: '$max_value'); skipping the $type count cap"
     return 0
   }
-  # 0 means no count limit (S-030); MAX_STORAGE_GB still applies.
+  # 0 means no count limit; MAX_STORAGE_GB still applies.
   if (( max_value == 0 )); then
     log "$max_var is 0: keeping every $type backup (the storage limit still applies)."
     return
@@ -235,8 +235,7 @@ delete_old_hourly_backups() {
   local dir="$BACKUP_BASE/hourly"
   local max="${MAX_HOURLY_BACKUPS:-3}"
 
-  # 0 means no count limit (S-030). It used to mean "keep none" and deleted
-  # every hourly backup, the newest one included.
+  # 0 means no count limit, not "keep none".
   if [[ ! "$max" =~ ^[0-9]+$ ]] || (( max == 0 )); then
     log "MAX_HOURLY_BACKUPS is ${max:-unset}: no count limit on hourly backups (the storage limit still applies)."
     return
@@ -298,9 +297,9 @@ jar_references() {
   printf '%s\n' "$names"
 }
 
-# Archives made before backup.sh kept real jars symlink into jars/, so a jar
+# Legacy archives, which hold no real jars, symlink into jars/, so a jar
 # there is only garbage once no remaining archive links to it. Every archive
-# folder counts, general and custom ones included (S-002). Any archive that
+# folder counts, general and custom ones included. Any archive that
 # cannot be listed aborts the pruning: an unreadable archive might be the one
 # that references the jar. Jars younger than a day are kept so a backup that
 # has stored a jar but not yet finished its archive is safe.

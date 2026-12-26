@@ -98,7 +98,7 @@ test_unit_gets_the_crash_loop_limits_after_restartsec() {
   assert_contains "$unit" "StartLimitBurst=5" "the burst limit is added"
   assert_contains "$unit" "StartLimitIntervalSec=120" "and the window"
   assert_contains "$unit" "StartLimitAction=none" "and the action"
-  assert_eq "" "$(awk '/^\[/{s=$0} s=="[Service]" && /^StartLimit/' <<< "$unit")" "in [Unit], where systemd reads them (S-016)"
+  assert_eq "" "$(awk '/^\[/{s=$0} s=="[Service]" && /^StartLimit/' <<< "$unit")" "in [Unit], where systemd reads them"
   assert_contains "$unit" "LimitNOFILE=4096" "the rest of the unit is untouched"
   assert_eq "RestartSec=3s" "$(grep -B0 -A0 '^RestartSec' <<< "$unit")" "RestartSec is unchanged"
   assert_logged "systemctl daemon-reload" "systemd is told, without a restart"
@@ -119,8 +119,8 @@ StartLimitBurst=10}" > "$SM_UNIT_DIR/testinst.service"
 }
 
 test_limits_in_service_move_to_unit_keeping_their_values() {
-  # S-016: systemd ignores StartLimit* in [Service]; units written that way
-  # never stopped a crash loop. Their values move to [Unit].
+  # systemd ignores StartLimit* in [Service], so such a unit does not stop a
+  # crash loop. The values move to [Unit].
   setup
   printf '%s' "${OLD_UNIT/RestartSec=3s/RestartSec=3s
 StartLimitIntervalSec=300

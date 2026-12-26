@@ -213,7 +213,7 @@ SAVE_OFF_START=0
 if $SERVER_UP; then
   bk_log INFO "Disabling auto-save..."
   SAVE_OFF_START="$(bk_now_ms)"
-  # Marked before the call (S-011): save-off can take effect even when its
+  # Marked before the call: save-off can take effect even when its
   # reply is lost, and then only the trap's save-on turns saving back on.
   _AUTO_SAVE_DISABLED=true
   disable_auto_save || abort_backup "Could not turn auto-save off"

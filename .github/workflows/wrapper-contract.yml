@@ -39,7 +39,7 @@ permissions:
 env:
   BOT_REPO: LetsGaming/minecraft-bot
   # Read through the environment in shell steps, never interpolated into the
-  # script text (S-017).
+  # script text.
   BOT_REF: ${{ inputs.bot_ref || 'main' }}
 
 jobs:

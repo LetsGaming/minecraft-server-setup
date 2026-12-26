@@ -36,7 +36,7 @@ SU_SCREEN_PATH=""
 SU_SYSTEMCTL_PATH=""
 
 # Configuration folders the wrapper's editor may write, relative to the server folder.
-# Not plugins/ (S-004): a jar dropped there is code the server runs as its owner
+# Not plugins/: a jar dropped there is code the server runs as its owner
 # at the next start. Plugin configs stay readable; editing them through the
 # dashboard needs the wrapper to run as the server user.
 SU_CONFIG_ROOTS=(config defaultconfigs world/serverconfig)
@@ -105,8 +105,8 @@ su_resolve_tool() { # name override -> absolute path
 
 # A value out of the deployed variables.txt (KEY="value"), read as data: this
 # runs as root and must not source a file the server user can write. Setup
-# escapes \ " $ and ` inside the quotes; undo exactly that (S-030), where the
-# old pattern cut the value at its first escaped quote.
+# escapes \ " $ and ` inside the quotes; undo exactly that, or a value is cut at
+# its first escaped quote.
 su_var() {
   local line value
   line="$(grep -m 1 "^$1=" "$SU_SCRIPTS_DIR/common/variables.txt" || true)"
@@ -122,7 +122,7 @@ su_var() {
 # The sudoers file for one instance. Pure: prints it, touches nothing.
 # Args: service-user server-user instance scripts-dir backups-dir
 #
-# S-005: alias names must be upper case (visudo rejects MCS_testinst_UNIT), and
+# Alias names must be upper case (visudo rejects MCS_testinst_UNIT), and
 # a rule that names arguments matches only those arguments: "bash restore.sh"
 # allows restore.sh with none at all. Each script is listed with the argument
 # shapes the API wrapper really uses, and no more:

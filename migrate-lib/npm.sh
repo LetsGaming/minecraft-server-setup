@@ -4,7 +4,7 @@
 # shellcheck disable=SC2154  # reads globals that migrate.sh and the other modules set
 
 # True when the deployed dependency set differs from the source one. Checks the
-# lockfile too — a package.json-only comparison misses a lockfile bump and
+# lockfile too: a package.json-only comparison misses a lockfile bump and
 # leaves node_modules out of sync with what the suite ships.
 _pkg_deps_changed() {
   local src_dir="$1" dst_dir="$2"
@@ -45,7 +45,7 @@ install_instance_npm_deps() {
       done
       log "Dependencies installed"
     else
-      warn "npm not found — run manually:"
+      warn "npm not found, run manually:"
       for entry in "${NPM_SUBDIRS[@]}"; do
         subdir="${entry%%:*}"; needs_install="${entry##*:}"
         [[ "$needs_install" == true ]] && info "  npm install --omit=dev --prefix '$TARGET_SCRIPTS_DIR/$subdir'"

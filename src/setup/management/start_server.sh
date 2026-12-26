@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Replaces start_server.js: starts the instance and reports it honestly.
+# Starts the instance and reports it honestly.
 #
 # With a systemd unit (the default) the management start.sh enables and starts
 # it; its exit status is the answer. With NO_SERVICE=true there is no unit, so

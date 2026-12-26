@@ -57,23 +57,23 @@ on disk is a login waiting to be switched back on by someone who is not you.
 
 ## Cleaning up the rest by hand
 
-**`variables.json`** — the `WEB_INTERFACE` block is ignored now. Delete it
+**`variables.json`**: the `WEB_INTERFACE` block is ignored now. Delete it
 when convenient. If it had a
 non-empty `BLOCKED_COMMANDS`, move those entries to the bot's
 `webui.console.blockedCommands`.
 
-**Reverse proxy** — remove the vhost for port 3001. See
+**Reverse proxy**: remove the vhost for port 3001. See
 [reverse-proxy.md](reverse-proxy.md).
 
-**Environment** — drop `JWT_SECRET` and the panel's `PORT` from `.env` or your
+**Environment**: drop `JWT_SECRET` and the panel's `PORT` from `.env` or your
 secret store. See [secrets-management.md](secrets-management.md).
 
-**sudoers** — nothing to change. The panel used the same grants the API wrapper
+**sudoers**: nothing to change. The panel used the same grants the API wrapper
 does, and those are still needed. See [sudoers-setup.md](sudoers-setup.md); its
 rules name every script, including `rollback.sh`, which sits directly in
 `scripts/<instance>/` rather than in a subfolder.
 
-**Firewall** — if you opened port 3001, close it.
+**Firewall**: if you opened port 3001, close it.
 
 ## Checking a host is clean
 

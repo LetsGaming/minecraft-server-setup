@@ -4,7 +4,7 @@
 
 ## What is this
 
-This tool turns a fresh Ubuntu or Debian computer into a Minecraft server that your friends can join. It installs what the server needs, sets the server up, starts it automatically when the machine boots and makes regular backups. You do not need to know how to edit configuration files or how much memory to give the server: the tool looks at your machine and picks safe values.
+This tool turns a fresh Ubuntu or Debian computer into a Minecraft server that your friends can join. It installs what the server needs, sets the server up, starts it automatically when the machine boots (on a host that runs systemd, see [Hosts without systemd](#hosts-without-systemd)) and makes regular backups. You do not need to know how to edit configuration files or how much memory to give the server: the tool looks at your machine and picks safe values.
 
 Beyond setup it manages the server afterwards: backup rotation, mod updates, RCON support, webhook notifications and multi-instance management.
 
@@ -18,7 +18,7 @@ bash main.sh
 
 Something not working? See [docs/troubleshooting.md](docs/troubleshooting.md).
 
-Run it as a normal user with `sudo` rights, not as root. Setup installs whatever is missing, asks a few questions (or uses safe defaults), and then sets up the server, the systemd service and the backups. Anything it changes for safety (for example a smaller memory size or a different port) is shown in a clearly marked block and repeated before you confirm.
+Run it as a normal user with `sudo` rights, not as root. Setup installs whatever is missing, asks a few questions (or uses safe defaults), and then sets up the server, the systemd service and the backups. The server is only started once the Minecraft EULA is accepted. Anything it changes for safety (for example a smaller memory size or a different port) is shown in a clearly marked block and repeated before you confirm.
 
 ## How setup works: three routes
 
@@ -46,7 +46,7 @@ Setup does not configure your router and cannot tell whether it is configured. A
 ## Features
 
 - **Version-Agnostic:** Supports both legacy `1.x.y` and the new `YY.D.H` format (e.g. `26.1`).
-- **Dynamic Java Detection:** Resolves required Java version from Mojang's API — zero maintenance.
+- **Dynamic Java Detection:** Resolves required Java version from Mojang's API (zero maintenance).
 - **Auto Java Install:** Updates automatically install the correct Java version via Jabba if missing.
 - **RCON + Screen Dual Mode:** Use RCON for reliable command dispatch, or screen for simplicity. Automatic fallback if RCON fails.
 - **Webhook Notifications:** Discord or generic webhook alerts for backups, updates, restarts, and failures.
@@ -57,18 +57,37 @@ Setup does not configure your router and cannot tell whether it is configured. A
 - **Mod Conflict Detection:** Update checker warns about incompatible mods before applying changes.
 - **Preflight Check:** `--check` flag validates config, tools, disk space, and API keys without running setup.
 - **Multi-Instance CLI (`manage.sh`):** Status overview, start/stop/restart/backup across multiple server instances from the shell.
-- **Remote control via the API wrapper:** Optional HTTP service (`API_SERVER`) that exposes these scripts to the [minecraft-bot](https://github.com/LetsGaming/minecraft-bot) Discord bot and its web dashboard — console, backups, rollback, and live logs, without a second panel on this host.
-- **Maintenance Mode:** MOTD swap, non-admin kick monitoring, automatic cleanup on exit.
+- **Remote control via the API wrapper:** Optional HTTP service (`API_SERVER`) that exposes these scripts to the [minecraft-bot](https://github.com/LetsGaming/minecraft-bot) Discord bot and its web dashboard: console, backups, rollback, and live logs, without a second panel on this host.
+- **Maintenance Mode:** MOTD swap, non-admin kick monitoring, automatic cleanup on exit. Backups keep running while it is on.
 - **Creative mirror (optional):** a second server where players build in creative mode on a nightly copy of your survival world, with flat build plots next to it. Set up on existing servers or together with a new one; nothing else in the suite depends on it. See [docs/mirror.md](docs/mirror.md).
 
 ## Prerequisites
 
-- **OS:** Linux with systemd (Ubuntu/Debian recommended). The backup and restart jobs run as systemd timers; on a host without a running systemd (a container, WSL) setup falls back to cron lines, which is why `cron` is still installed
+- **OS:** Ubuntu or Debian with systemd. The backup and restart jobs run as systemd timers. A host without a running systemd (a container, WSL) works with [limits](#hosts-without-systemd); `cron` is installed for its backup job
 - **Bash:** 4.3+
 - **Tools:** setup installs only what is missing, with `apt`, before it asks anything: `curl`, `screen`, `unzip`, `cron`, `rsync`, `zstd`, `jq`, `acl` (`setfacl`), Node.js with `npm`, and `whiptail` on the Guided route only. It runs `npm ci --omit=dev` for you, so there is no `npm install` step. It does not upgrade the system unless you set `MC_SETUP_UPGRADE_SYSTEM=true`.
 - **Node.js 18+:** setup applies this policy. An installed Node 18 or newer is used as is. Otherwise, if the distribution's own `nodejs` package is 18 or newer, that package is installed. Otherwise (for example Ubuntu 22.04 or Debian 11) Node 22 would come from the NodeSource apt repository, which is a third-party repository, so setup only does that when you pass `--allow-nodesource`. Without the flag it stops and prints the manual commands.
 - **Preflight:** `main.sh --check` verifies `screen`, `rsync`, `zstd`, `tar`, `curl`, `jq`, `unzip`, `cron` and `setfacl` are on the PATH, plus `variables.json`, Node.js, `node_modules`, disk space and the optional CurseForge, RCON, webhook and API settings. `jq` builds the webhook payloads; without it notifications are skipped with a message
-- **Install location:** setup writes to `$HOME/<TARGET_DIR_NAME>/`: `instances/<instance>/` (the server), `scripts/<instance>/` (the runtime scripts), `services/api-server/` (the optional wrapper) and, unless `BACKUPS.BACKUPS_PATH` is set, `backups/<instance>/`
+- **Install location:** setup writes to `$HOME/<TARGET_DIR_NAME>/`: `instances/<instance>/` (the server), `scripts/<instance>/` (the runtime scripts), `services/api-server/` (the optional wrapper) and, unless `BACKUPS.BACKUPS_PATH` names another folder, `backups/<instance>/`. `BACKUPS_PATH` must be `"none"` (inside the install folder) or an absolute path
+
+### Hosts without systemd
+
+Setup detects a host without a running systemd, creates no service and prints this at the end. These do not work there, because they use `systemctl`:
+
+- `start.sh`, `shutdown.sh`, `restart.sh`, `smart_restart.sh` and `rollback.sh`
+- `manage.sh start`, `stop` and `restart`
+- restores and version upgrades cannot stop or start the server themselves
+- the scheduled restart: no job is created for it
+- the API wrapper, which setup installs as a systemd service: leave `API_SERVER.ENABLED` false and do not pass `--api-server`
+- the creative mirror, whose jobs are systemd timers
+
+Start the server by hand, and attach to its console with `screen -r <instance>`:
+
+```bash
+cd <target>/instances/<instance> && screen -S <instance> -dm bash start.sh
+```
+
+To stop it, type `stop` in that console. If `start.sh` then announces a restart, press Ctrl+C. The server does not start by itself after a reboot. The backup job is a cron line and runs only while cron runs; a container or WSL may not start cron by itself (`sudo service cron start`).
 
 ## Installation
 
@@ -160,13 +179,15 @@ bash <target>/scripts/<instance>/misc/xaero_config.sh apply <server_dir>
 Restart the server afterwards for the change to take effect.
 
 For modpack setup (`--modpack`), also configure:
-- [`curseforge_variables.json`](./src/setup/download/json/curseforge_variables.example.json) — API key and pack ID. This file is git-ignored (it holds your API key). Copy the template first:
+- [`curseforge_variables.json`](./src/setup/download/json/curseforge_variables.example.json): API key and pack ID. This file is git-ignored (it holds your API key). Copy the template first:
   ```bash
   cp src/setup/download/json/curseforge_variables.example.json \
      src/setup/download/json/curseforge_variables.json
   ```
   Setup also falls back to the `.example.json` automatically if the live file is missing, so it will run and tell you to set your key rather than crashing.
-- [`modrinth_variables.json`](./src/setup/download/json/modrinth_variables.json) — mod slugs (no API key, kept in version control)
+
+  A server pack for which CurseForge publishes no SHA-1 checksum is refused, because the download cannot be verified. To install it anyway, run setup with `MC_MODPACK_ALLOW_UNVERIFIED=1` set.
+- [`modrinth_variables.json`](./src/setup/download/json/modrinth_variables.json): mod slugs (no API key, kept in version control)
 
 ## Usage
 
@@ -193,7 +214,7 @@ npm run check
 npm run setup
 ```
 
-Options (`--help` lists them):
+Options (`--help` lists them; an unknown option stops setup before it changes anything):
 
 | Option | Effect |
 |---|---|
@@ -201,7 +222,7 @@ Options (`--help` lists them):
 | `--dry-run` | Only print what would be done |
 | `--verbose` | Print additional logging info |
 | `--no-start` | Do not start the server |
-| `--agree-eula` | Accept the EULA |
+| `--agree-eula` | Accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Without it (and without `--y`, a yes at the question or `eula=true` in an existing `eula.txt`) setup installs the server but does not start it, and says how to accept it |
 | `--no-service` | Skip creating the systemd service |
 | `--no-backup` | Skip creating the backup job |
 | `--api-server` | Set up the minecraft-bot API wrapper service |
@@ -242,14 +263,14 @@ After setup, management scripts are in `<target>/scripts/<instance>/`:
 | `update/remove-mod.js <slug>` | Remove an installed mod |
 | `update/toggle-mod.js <slug> --enable\|--disable` | Move a mod's jar between `mods/` and `mods/disabled/` without uninstalling it; takes effect at the next start |
 | `update/update-mod.js <slug>` | Update one installed mod to its newest compatible build |
-| `update/update-mods.js` | Update every installed mod; `--migrate` records the file names of entries from older installs |
+| `update/update-mods.js` | Update every installed mod; exits `1` when a mod fails to update. `--migrate` records the file names of entries from older installs |
 | `backup/automation/run_backup.sh` | What the backup timer runs: decides which backups are due, runs `backup.sh` and then the cleanup |
 | `backup/automation/cleanup_backups.sh` | Apply the retention settings to the backup folders |
 | `backup/automation/scheduled_restart.sh` | What the restart timer runs |
 | `backup/tools/bench_levels.sh` | Measure zstd ratio and speed per level on this server's data, to choose a compression level |
 | `misc/xaero_config.sh` | Write or check the Xaero config lines (see [Xaero's Minimap and World Map](#xaeros-minimap-and-world-map)) |
 
-Every mod script accepts `--help`. They change files under the instance's operation lock, so they wait for or refuse to run beside a backup, restore or upgrade.
+The scripts refuse an argument they do not know and then do nothing. Every mod script accepts `--help`. They change files under the instance's operation lock, so they wait for or refuse to run beside a backup, restore or upgrade.
 
 The API wrapper is not among these scripts: it runs from `<target>/services/api-server/` (see [minecraft-bot API Wrapper](#minecraft-bot-api-wrapper)).
 
@@ -339,7 +360,7 @@ client, its own `variables.txt` parser, its own instance registry. Everything it
 did now lives in the [minecraft-bot](https://github.com/LetsGaming/minecraft-bot)
 dashboard, which reaches this host through the wrapper instead of running on it.
 
-`migrate.sh` handles the service side where it finds one — it stops, disables
+`migrate.sh` handles the service side where it finds one: it stops, disables
 and removes the unit, then renames the deployment to `services/manager.retired/`
 rather than deleting it, because that directory holds the only copy of its
 credentials. The rest is a short manual checklist:
@@ -372,7 +393,7 @@ The API wrapper is a standalone [mc-api-server](https://github.com/LetsGaming/mi
 ### When to use it
 
 **Always, if you use minecraft-bot at all.** This used to say the wrapper was
-only needed when the bot ran on a different machine — that stopped being true in
+only needed when the bot ran on a different machine. That stopped being true in
 bot 5.0.0, which removed every local path (direct RCON, `screen`, `sudo`, local
 file reads). The wrapper is now the only way in, same-host or not.
 
@@ -435,19 +456,6 @@ systemctl restart <TARGET_DIR_NAME>-api-server
 
 The API server can also be deployed independently without this setup project. See the [mc-api-server README](https://github.com/LetsGaming/minecraft-server-api#readme) for standalone install and configuration instructions.
 
-## Tests
-
-```bash
-bash tests/shell/run.sh
-```
-
-Runs the shell tests for the backup, restore, rollback, cleanup, webhook and server-control scripts and the Node tests for the update scripts against a scratch instance with fake binaries on `PATH`. See [docs/backup-restore.md](docs/backup-restore.md#tests).
-
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch
-3. Make changes and commit with clear descriptions
-4. Open a pull request
-
-For major changes, open an issue first.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the code layout, how to run the tests and the conventions. For major changes, open an issue first.

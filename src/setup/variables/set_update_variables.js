@@ -23,7 +23,7 @@ function shSquote(value) {
 }
 const variablesContent = [`API_KEY=${shSquote(api_key)}`].join("\n");
 
-// Write to file (0600 — contains the CurseForge API key)
+// Write to file (0600: contains the CurseForge API key)
 fs.writeFileSync(variablesFilePath, variablesContent, { mode: 0o600 });
 fs.chmodSync(variablesFilePath, 0o600);
 

@@ -1,10 +1,10 @@
 #!/bin/bash
 set -e
 
-# Replaces move_files.js — moves the freshly-downloaded vanilla/Fabric server
+# Moves the freshly-downloaded vanilla/Fabric server
 # files from the temp dir into the instance dir, then drops in start.sh.
 # cp -r + rm is used (rather than mv) so existing subdirectories in the instance
-# dir are merged rather than colliding, matching the original recursive move.
+# dir are merged rather than colliding, as a recursive move does.
 
 # shellcheck source=src/scripts/common/out.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"

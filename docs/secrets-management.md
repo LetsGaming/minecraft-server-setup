@@ -22,7 +22,7 @@ Credentials (RCON password, API key, webhook URL) are read from `variables.json`
 | `RCON_PASSWORD_<ID>` | RCON password for a specific server |
 
 > The retired web interface used `JWT_SECRET` and `PORT`. If those are still in
-> your environment or `.env`, remove them — see
+> your environment or `.env`, remove them. See
 > [retiring-web-interface.md](retiring-web-interface.md). A live `JWT_SECRET`
 > for a service that no longer runs is a credential nobody is watching.
 

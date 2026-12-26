@@ -6,9 +6,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common/out.sh"
 # shellcheck source=src/common/config.sh
 source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
 
-# variables.json holds this install's secrets, so it is not tracked by git
-# (S-028); a fresh clone has only variables.example.json. Create the live file
-# from it on the first run and stop, so it is edited before anything happens.
+# variables.json holds this install's secrets, so it is not tracked by git; a
+# fresh clone has only variables.example.json. Create the live file from it on
+# the first run and stop, so it is edited before anything happens.
 ensure_variables_json() {
   local live="$SCRIPT_DIR/variables.json" example="$SCRIPT_DIR/variables.example.json"
   [[ -f "$live" ]] && return 0

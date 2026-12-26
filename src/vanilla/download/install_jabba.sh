@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-# SEC-02: install Jabba without piping remote content straight into a shell.
+# Install Jabba without piping remote content straight into a shell.
 # We download the installer to a temp file, verify its SHA-256 against a pinned
 # value, and only then execute it. A truncated download or a tampered/MITM'd
 # script fails closed instead of running.
@@ -19,7 +19,7 @@ JABBA_VERSION="${JABBA_VERSION:-0.14.0}"
 export JABBA_HOME="$HOME/.jabba"
 export PATH="$JABBA_HOME/bin:$PATH"
 
-# Jabba 0.15.0 by commit (S-027): the hash below is of this exact file.
+# Jabba 0.15.0 by commit: the hash below is of this exact file.
 JABBA_INSTALL_URL="${JABBA_INSTALL_URL:-https://raw.githubusercontent.com/Jabba-Team/jabba/b045bf217b9e2890c37a767097d7d2e8f147ad97/install.sh}"
 JABBA_INSTALL_SHA256="${JABBA_INSTALL_SHA256:-7298872bae6a19bf22b36c302cb260e6fa88cc09ee21d50cdd0755b4270a9e5e}"
 
@@ -48,7 +48,7 @@ else
     exit 1
   fi
 
-  echo "[install_jabba] checksum OK — running verified installer."
+  echo "[install_jabba] checksum OK, running verified installer."
   bash "$tmp_installer"
 fi
 

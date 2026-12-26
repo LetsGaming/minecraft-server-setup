@@ -73,7 +73,7 @@ if [[ -z "$LATEST_BACKUP" || ! -e "$LATEST_BACKUP" ]]; then
   error "No update backups found in $BACKUP_DIR"
   exit 1
 fi
-# "Newest" is decided by whoever can rename files in the folder (S-004): the
+# "Newest" is decided by whoever can rename files in the folder: the
 # name must be backed by its sidecar or its mtime, and from here on every
 # check and the extraction use the opened inode.
 archive_open_trusted "$LATEST_BACKUP" || exit 1
@@ -101,7 +101,7 @@ if [[ "$SKIP_CONFIRMATION" != true ]]; then
   [[ "$confirm" =~ ^[Yy]$ ]] || { info "Rollback aborted."; exit 0; }
 fi
 
-# Staging is prepared while the server still runs (D8): a bad archive costs
+# Staging is prepared while the server still runs: a bad archive costs
 # the players no downtime, and the stop-swap-start window shrinks to seconds.
 STAGING_DIR="${SERVER_PATH%/}.restore-staging.$$"
 SWAPPED=false
@@ -150,7 +150,7 @@ fi
 notify_warning "rollback_start" "Server $INSTANCE_NAME is rolling back to backup from $BACKUP_DATE"
 
 info "Restoring backup..."
-# Logs, crash reports and the event ledger are never in a backup (D5); taken
+# Logs, crash reports and the event ledger are never in a backup; taken
 # from the live tree now that it is quiet.
 # shellcheck disable=SC2086
 carry_over_live "$SERVER_PATH" "$STAGING_DIR" ${RESTORE_CARRY_OVER:-}

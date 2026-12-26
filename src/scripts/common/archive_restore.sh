@@ -158,7 +158,7 @@ extract_archive_fd() {
 }
 
 # is_legacy_jar_link <link> <target>
-# The exact form backup.sh wrote before S-002: a relative link made of only
+# The exact form of a jar link in a legacy archive: a relative link made of only
 # ".." components followed by jars/<the link's own name>.
 is_legacy_jar_link() {
   local link="$1" target="$2" name
@@ -238,15 +238,15 @@ carry_over_live() {
 
 # complete_staged_jars <staging_dir> <server_dir>
 # Makes the jars of a restored tree usable before it is swapped in.
-#  - S-003: hourly archives leave every *.jar out (server jar, mods,
+#  - Hourly archives leave every *.jar out (server jar, mods,
 #    libraries). When the archive holds no jar at all, the current server's
 #    jars are carried over at their own paths, so the restored world starts on
 #    the same server and mods it ran with.
-#  - S-002: archives made before backup.sh kept real jars replaced jars with
-#    links into the backups' jars/ folder, which dangle once restored. Every
-#    such link is replaced by the real file (the current server's copy at the
-#    same path, else the stored copy in jars/) or removed, so no link into
-#    the backups folder survives into the live tree.
+#  - Legacy archives hold links into the backups' jars/ folder instead of
+#    jars, and those dangle once restored. Every such link is replaced by the
+#    real file (the current server's copy at the same path, else the stored
+#    copy in jars/) or removed, so no link into the backups folder survives
+#    into the live tree.
 complete_staged_jars() {
   local staging="$1" server="${2%/}" link rel name src target
   if [[ -z "$(find "$staging" -name '*.jar' \( -type f -o -type l \) -print -quit 2>/dev/null)" ]]; then
@@ -287,7 +287,7 @@ complete_staged_jars() {
 # sidecar for this exact name in .meta/ (written by the backup user only)
 # records a sha256 that matches the file, hashed through the opened
 # descriptor when one is given so the check binds to the same inode as the
-# extraction; or, for an archive from before sidecars, its mtime lies within
+# extraction; or, for an archive without a sidecar, its mtime lies within
 # two hours of the stamp in its name. Anyone who can rename files in the
 # backups folder could otherwise make an old or planted archive the "newest".
 archive_name_is_credible() {
@@ -334,7 +334,7 @@ _SWAP_OLD=""
 _SWAP_TRASH=""
 
 # swap_recover
-# For an EXIT/INT trap (S-031): when a signal lands between the two renames of
+# For an EXIT/INT trap: when a signal lands between the two renames of
 # swap_server_dir, the server directory is gone and the original is only at
 # <server>.pre-restore.<pid>. Put it back. A trash tree whose deletion was
 # interrupted is deleted again.

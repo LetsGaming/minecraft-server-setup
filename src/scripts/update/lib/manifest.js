@@ -1,7 +1,7 @@
 // scripts/update/lib/manifest.js
 //
 // The one reader and writer of downloaded_versions.json for the update
-// scripts (S-024).
+// scripts.
 //  - A manifest that exists but does not parse is an error, never {}: the next
 //    save would have written back only gameVersion and dropped every mod.
 //  - Writes go to a temp file named for this process, are synced, then renamed

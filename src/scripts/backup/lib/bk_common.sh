@@ -182,7 +182,7 @@ _bk_privacy_problem() {
 # when that cannot be verified. Setup grants the API wrapper's service user a
 # default ACL on the backups folder (so it can delete archives); a staging or
 # sidecar tree that inherited it would let that user plant content in the
-# next archive or vouch for a corrupt one, past the S-004 trust boundary.
+# next archive or vouch for a corrupt one, past what restore is willing to trust.
 # The tree is only rewritten when the check finds something. "covered" says a
 # call for a parent folder has just checked this tree, so only <dir> itself is
 # looked at again.

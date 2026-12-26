@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-# Replaces copy_scripts.js — copies the runtime management scripts into this
+# Copies the runtime management scripts into this
 # instance's scripts dir, then installs the update tooling's npm deps.
 #
 # The API wrapper is not part of these scripts: it is a shared, single-process
@@ -35,7 +35,7 @@ echo "Scripts copied successfully."
 UPDATE_DIR="$SCRIPTS_DIR/update"
 if [ -f "$UPDATE_DIR/package.json" ]; then
   echo "Installing npm dependencies in scripts/$INSTANCE_NAME/update..."
-  # npm ci from the shipped lockfile when there is one (S-027).
+  # npm ci from the shipped lockfile when there is one.
   if ( cd "$UPDATE_DIR" && if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi ); then
     echo "  done"
   else

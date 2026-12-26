@@ -159,7 +159,7 @@ test(
 );
 
 test(
-  "re-adding a registered mod installs a required dependency an earlier run missed (S-023)",
+  "re-adding a registered mod installs a required dependency an earlier run missed",
   withInstance((inst) => {
     const FAPI_CDN = "https://cdn.modrinth.com/data/P7dR8mSH/versions/f1";
     inst.writeManifest({

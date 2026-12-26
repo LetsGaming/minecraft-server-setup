@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# Deliberately no top-level `set -e`. This script's job past variable loading
-# is "run the JVM in a loop and survive it crashing" (RESTART=true below), and
-# `set -e` defeated that: the instant `runJavaCommand` returned the JVM's
-# non-zero exit code, the ENTIRE script terminated immediately, so the
-# while-loop's "restarting in 15 seconds" backoff and the crash-loop guard
-# below it could never run. Control fell straight through to whatever manages
-# this script (systemd's `Restart=always`/`RestartSec=3s` in the generated
-# unit, with no cap of its own), which then re-ran the same failing JVM
-# invocation as fast as it was allowed to — dozens of times a minute against
-# an unchanged, still-broken jar (an incompatible mod is the classic trigger:
-# it fails identically on every attempt) instead of the intended slow,
-# capped retry. Steps below check their own exit status explicitly instead.
+# Deliberately no top-level `set -e`. Past variable loading this script runs
+# the JVM in a loop and survives it crashing (RESTART=true below). With
+# `set -e` a non-zero JVM exit would end the whole script, skipping the
+# "restarting in 15 seconds" backoff and the crash-loop guard, and whatever
+# manages this script (systemd's `Restart=always` with `RestartSec=3s` in the
+# generated unit) would rerun a broken server dozens of times a minute. Steps
+# below check their own exit status instead.
 set -o pipefail
 
 # Keeps the window open for a person who started the script by hand. Under a
@@ -136,7 +131,7 @@ newest_crash_report() {
 
 # A crash within this many seconds of starting is "the JVM never really came
 # up" (a bad jar, an incompatible mod, a corrupt config) rather than "it ran
-# for a while and then something went wrong" — and unlike the latter, retrying
+# for a while and then something went wrong", and unlike the latter, retrying
 # it changes nothing: the same broken jars produce the same failure every
 # time. Left unbounded, that becomes exactly what this guard exists to stop:
 # dozens of restarts a minute, indefinitely, until a person notices and fixes

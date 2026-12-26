@@ -1,5 +1,5 @@
 #!/bin/bash
-# S-001: a failed setup run rolls back only what it created. Re-running setup
+# A failed setup run rolls back only what it created. Re-running setup
 # to add an instance must never take the existing instances, worlds and
 # backups with it.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

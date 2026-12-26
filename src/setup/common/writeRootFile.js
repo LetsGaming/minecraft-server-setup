@@ -3,7 +3,7 @@
 const { spawnSync } = require("child_process");
 
 /**
- * SEC-03: write a root-owned file whose contents come from `content`, without
+ * Write a root-owned file whose contents come from `content`, without
  * staging a world-writable file in /tmp and without passing the contents
  * through a shell.
  *
@@ -11,9 +11,9 @@ const { spawnSync } = require("child_process");
  *   • no interpolated string is ever handed to a shell (no injection), and
  *   • there is no predictable, attacker-writable temp file to race/symlink.
  *
- * This also means the application user no longer needs a broad
- * `mv /tmp/...service /etc/systemd/system/` sudoers grant — see
- * docs/sudoers-setup.md.
+ * This also means the application user needs no broad
+ * `mv /tmp/...service /etc/systemd/system/` sudoers grant (see
+ * docs/sudoers-setup.md).
  *
  * @param {string} destPath  Absolute destination path (fixed, not user input).
  * @param {string} content   File contents.

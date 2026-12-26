@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
             if [[ ! -f "$mf" ]]; then
                 log "ERROR" "Message file not found: $mf"; exit 1
             fi
-            # Only a file this user owns (S-026): the option must not read
+            # Only a file this user owns: the option must not read
             # any file the server user can see into a title players get.
             if [[ "$(stat -c %u -- "$mf")" != "$(id -u)" ]]; then
                 log "ERROR" "Message file is not owned by $(id -un): $mf"; exit 1
@@ -71,7 +71,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# JSON string contents: \ and " escaped, control characters refused (S-026).
+# JSON string contents: \ and " escaped, control characters refused.
 json_text() {
     local s="$1"
     s="${s//\\/\\\\}"

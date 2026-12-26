@@ -91,7 +91,7 @@ test(
   }),
 );
 
-// S-008: removing a mod never takes another mod whose name shares its prefix.
+// Removing a mod never takes another mod whose name shares its prefix.
 test(
   "keeps a sibling whose name starts with the removed mod's slug",
   withInstance((inst) => {
@@ -127,7 +127,7 @@ test(
 );
 
 test(
-  "a corrupt manifest is an error, not an empty one (S-024)",
+  "a corrupt manifest is an error, not an empty one",
   withInstance((inst) => {
     fs.writeFileSync(inst.manifestPath ?? path.join(inst.scripts, "common", "downloaded_versions.json"), "{ not json");
     const res = inst.run("remove-mod.js", ["sodium", "--json"]);
@@ -138,7 +138,7 @@ test(
 );
 
 test(
-  "waits for, then reports, an operation that holds the instance lock (S-024)",
+  "waits for, then reports, an operation that holds the instance lock",
   withInstance((inst) => {
     const { spawnSync, spawn } = require("child_process");
     if (spawnSync("sh", ["-c", "command -v flock"]).status !== 0) return; // no flock here

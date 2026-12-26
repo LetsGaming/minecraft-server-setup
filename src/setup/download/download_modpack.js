@@ -63,8 +63,8 @@ function fetchModPackInfo() {
       const fileData = response.data.data;
       const gameVersions = fileData.gameVersions || [];
 
-      // CurseForge does not guarantee the order of gameVersions, so the old
-      // gameVersions[0]/[1] positional read was brittle. Detect the loader by
+      // CurseForge does not guarantee the order of gameVersions, so positions
+      // mean nothing. Detect the loader by
       // matching known loader names and pick the MC version by pattern
       // (legacy "1.x.y" or the new "YY.D[.H]" form).
       const KNOWN_LOADERS = ["forge", "fabric", "quilt", "neoforge"];

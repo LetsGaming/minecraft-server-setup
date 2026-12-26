@@ -267,8 +267,8 @@ RMSHIM
 }
 
 test_a_count_cap_of_zero_keeps_everything() {
-  # S-030: MAX_HOURLY_BACKUPS=0 deleted every hourly backup, and a 0 for an
-  # archive tier stopped the cleanup with an error.
+  # A 0 limit means no count limit: it must neither delete every hourly backup
+  # nor stop the cleanup on an archive tier.
   setup
   set_var MAX_HOURLY_BACKUPS 0
   set_var MAX_DAILY_BACKUPS 0

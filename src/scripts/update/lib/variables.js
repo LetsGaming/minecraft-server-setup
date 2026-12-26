@@ -14,7 +14,7 @@ function parseVariables(content) {
     let value = match[2].trim();
     if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
       // Setup escapes \ " $ and ` inside double quotes (shDquote in
-      // set_common_variables.js); undo exactly that, as bash would (S-030).
+      // set_common_variables.js); undo exactly that, as bash would.
       value = value.slice(1, -1).replace(/\\(["$`\\])/g, "$1");
     } else if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
       value = value.slice(1, -1);

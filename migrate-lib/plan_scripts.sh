@@ -24,18 +24,19 @@ PRESERVED_FILES=(
 # and the operation locks (a lock file swapped for a new one while something
 # holds the old one would let a second operation in).
 PRESERVED_DIRS=("backup/logs" "logs" "common/migration-backups" ".locks")
-# Components that once lived in the instance's scripts (as git submodules) and
-# no longer do: the API wrapper moved to services/, the web interface retired.
+# Components that do not belong in the instance's scripts but may still be there
+# as git submodules: the API wrapper (it lives in services/) and the retired web
+# interface.
 LEGACY_COMPONENTS=("api-server" "minecraft-server-manager")
 
 # Per-instance counters
 REPLACED=0; ADDED=0; STALE=0; PRUNE_CACHE_FILES=0
 # The one script the running server was started with; a new one applies at its next start.
 START_SCRIPT_CHANGED=false
-JSON_CONFIGS=()      # "relpath:new_key_count" — per-instance config.json files
+JSON_CONFIGS=()      # "relpath:new_key_count", per-instance config.json files
 JSON_CONFIG_ADDED=0
 
-# Per-instance npm subdirs (api-server excluded — it's root-level)
+# Per-instance npm subdirs (api-server excluded: it is root-level)
 HAS_INTERFACE=false
 NPM_SUBDIRS=()
 NEEDS_ANY_NPM_INSTALL=false
@@ -50,7 +51,7 @@ plan_script_diff() {
       logs/*|backup/logs/*|common/migration-backups/*|.locks/*) continue ;;
       # Per-instance npm artifacts
       update/node_modules/*) continue ;;
-      # Root-level components — handled in their own section below
+      # Root-level components, handled in their own section below
       api-server/*|minecraft-server-manager/*) continue ;;
       # Git submodule ref files
       */.git|.git) continue ;;
@@ -96,7 +97,7 @@ plan_stale_files() {
   # The loop above walks the NEW source tree, so it can only ever see adds and
   # updates. Files that exist in the DEPLOYMENT but were removed or renamed in
   # the source (e.g. a component rewritten from .js to .ts) are invisible to it
-  # — walk the deployed tree too, so removals are detected, reported, and
+  # Walk the deployed tree too, so removals are detected, reported, and
   # counted as changes. The wipe in Step 4 performs the actual deletion; the
   # pre-migration backup archive keeps a copy of everything removed.
   while IFS= read -r f; do
@@ -108,7 +109,7 @@ plan_stale_files() {
       update/node_modules/*) continue ;;
       logs/*|backup/logs/*|common/migration-backups/*|.locks/*) continue ;;
       */config/config.json) continue ;;
-      # Legacy root-level components inside the instance dir — reported as a
+      # Legacy root-level components inside the instance dir, reported as a
       # single REMOVE per component below, not per file
       api-server/*|minecraft-server-manager/*) continue ;;
       */.git|.git|.git/*) continue ;;
@@ -121,7 +122,7 @@ plan_stale_files() {
     STALE=$(( STALE + 1 ))
   done < <(cd "$TARGET_SCRIPTS_DIR" && find . -type f | sed 's|^\./||' | sort)
   [[ $PRUNE_CACHE_FILES -gt 0 ]] && \
-    info "CLEAR   common/prune/  (${PRUNE_CACHE_FILES} plan, scan cache and terrain tile file(s) — rebuilt on demand)"
+    info "CLEAR   common/prune/  (${PRUNE_CACHE_FILES} plan, scan cache and terrain tile file(s), rebuilt on demand)"
   return 0
 }
 
@@ -135,7 +136,7 @@ plan_legacy_components() {
         api-server) _legacy_why="now root-level under services/" ;;
         *)          _legacy_why="retired, replaced by the minecraft-bot dashboard" ;;
       esac
-      info "REMOVE  ${_legacy}/  (legacy per-instance copy, ${_legacy_files} file(s) — ${_legacy_why})"
+      info "REMOVE  ${_legacy}/  (legacy per-instance copy, ${_legacy_files} file(s), ${_legacy_why})"
       STALE=$(( STALE + 1 ))
     fi
   done
@@ -152,7 +153,7 @@ plan_legacy_components() {
 
 plan_npm_subdirs() {
   # Per-instance npm subdirs (update only; api-server is root-level)
-  # SC2043 fix: declare as array so the loop is extensible and ShellCheck-clean
+  # An array keeps the loop extensible and ShellCheck-clean (SC2043).
   instance_npm_dirs=(update)
   for subdir in "${instance_npm_dirs[@]}"; do
     src_sub="$NEW_SCRIPTS_SOURCE/$subdir"
@@ -169,10 +170,10 @@ plan_npm_subdirs() {
 
     if [[ ! -d "$dst_dir" ]]; then
       needs_install=true
-      info "ADD     ${subdir}/  (new — npm install will run)"
+      info "ADD     ${subdir}/  (new: npm install will run)"
     elif _pkg_deps_changed "$src_sub" "$dst_dir"; then
       needs_install=true; has_modules=false
-      info "        (${subdir}/ dependencies changed — fresh npm install will run)"
+      info "        (${subdir}/ dependencies changed: fresh npm install will run)"
     fi
 
     $needs_install && NEEDS_ANY_NPM_INSTALL=true
@@ -184,7 +185,7 @@ plan_npm_subdirs() {
 plan_interface() {
   if [[ -d "$TARGET_SCRIPTS_DIR/interface" ]]; then
     HAS_INTERFACE=true
-    info "KEEP    interface/  (web interface — preserved)"
+    info "KEEP    interface/  (web interface, preserved)"
   fi
   return 0
 }

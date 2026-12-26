@@ -86,7 +86,7 @@ test("a clean upgrade stops, backs up, installs, starts and reports success", ()
   assert.equal(r.archive, "minecraft_backup_NEW.tar.zst");
   const order = w.calls.map((c) => `${c[0]}:${c[1] ?? ""}`).filter((c) => /^(ops:(stop|start)|backup|update)/.test(c));
   assert.deepEqual(order.slice(0, 5), ["update:--plan", "ops:stop", "backup:--archive", "update:--apply", "ops:start"]);
-  // The version always follows "--", so it is never read as a flag (S-022).
+  // The version always follows "--", so it is never read as a flag.
   for (const c of w.calls.filter((c) => c[0] === "update")) {
     assert.deepEqual(c.slice(-2), ["--", "1.21.5"]);
   }
@@ -321,7 +321,7 @@ test("a mod that has no build on the second look can be disabled although the pl
   assert.equal(r.unchecked, undefined);
 });
 
-test("mods that failed to update are reported as kept on their old build (S-014)", () => {
+test("mods that failed to update are reported as kept on their old build", () => {
   const w = world({
     apply: { ...OK, stdout: json({ phase: "mods", msg: "m" }, { ok: true, version: "1.21.5", modUpdateFailed: ["lithium"] }) },
   });

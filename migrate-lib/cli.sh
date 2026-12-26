@@ -42,7 +42,7 @@ Options:
                          replaced, and a new start.sh applies at its next start
   --no-stop              Never stop the Minecraft server, not even to move its
                          instance folder to the new layout
-  --no-service-restart   Don't restart the API wrapper after updating it —
+  --no-service-restart   Don't restart the API wrapper after updating it;
                          print the command instead
   --dry-run              Show what would be done without making changes
   --no-server-migrations Skip the server-side migrations (the instance's own
@@ -82,7 +82,7 @@ The API wrapper (services/api-server/):
   leaves the running wrapper untouched. Hosts without the wrapper get nothing.
 
 When the Minecraft server is stopped:
-  Only when the migration touches the instance — per-instance script changes,
+  Only when the migration touches the instance: per-instance script changes,
   a per-instance npm install, or the structural instance-directory move.
   Updating only the shared services leaves the server running.
 
@@ -94,7 +94,7 @@ Structural migration (run once, automatically detected):
 Retiring the bundled web interface (automatic, where one is found):
   The minecraft-server-manager panel was superseded by the minecraft-bot
   dashboard, which reaches this host through the API wrapper. Its systemd unit
-  is stopped, disabled and removed — a retired service that is still enabled
+  is stopped, disabled and removed: a retired service that is still enabled
   keeps a port open and comes back on the next reboot. The deployment itself is
   renamed to services/manager.retired/ rather than deleted: it holds users.json,
   and a migration that silently shreds credentials is one people stop trusting.
@@ -106,9 +106,9 @@ What is NEVER touched:
   - common/prune/settings.json and prune-apply.journal (saved prune settings
     and protected zones, and the unfinished-delete marker; prune plans, the
     scan cache and the terrain tiles are cleared and rebuilt on demand)
-  - interface/                    (retired web interface — left as found)
+  - interface/                    (retired web interface, left as found)
   - update/node_modules/          (preserved; reinstalled if deps changed)
-  - services/api-server/api-server-config.json   (user config — fully preserved)
+  - services/api-server/api-server-config.json   (user config, fully preserved)
   - backup/logs/, logs/
   - common/server-migrations.log, common/migration-backups/, common/upgrade-status.ndjson,
     .locks/ (migration records, replaced units, the last job's status, operation locks)

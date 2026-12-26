@@ -166,8 +166,8 @@ test_dry_run_changes_nothing() {
 }
 
 test_a_failed_copy_leaves_the_scripts_and_restarts_the_server() {
-  # S-019: a copy that fails (a full disk) after the server was stopped used
-  # to leave an empty scripts folder and the server down.
+  # A copy that fails (a full disk) after the server is stopped must not leave
+  # an empty scripts folder and the server down.
   setup
   echo "# local edit" >> "$SCRIPTS/start.sh"
   chmod +x "$T/bin/"*   # copied shims lack the bit; without it PATH skips them

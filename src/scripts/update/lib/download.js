@@ -193,7 +193,7 @@ async function downloadVerified(url, finalPath, opts = {}) {
 
 /**
  * Download an artifact from a Maven repository, verified against the checksum
- * the repository publishes next to it (S-021): `.sha512` when there is one,
+ * the repository publishes next to it: `.sha512` when there is one,
  * else `.sha1`. Fails closed when neither can be read, because the file is
  * about to be run (the Fabric installer is executed with java -jar).
  */

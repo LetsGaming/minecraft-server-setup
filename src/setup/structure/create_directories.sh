@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Replaces create_directories.js — this is a plain `mkdir -p`, so it does not
+# This is a plain `mkdir -p`, so it does not
 # need a Node process or a loadVariables() round-trip. INSTANCE_NAME,
 # TARGET_DIR_NAME and MAIN_DIR are exported by the setup driver
 # (resolve_instance_vars in setup.sh validates variables.json once, up front).

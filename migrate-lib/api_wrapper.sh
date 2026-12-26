@@ -12,7 +12,7 @@ plan_api_wrapper() {
   [[ ! -d "$_api_check_dir" && -d "$BASE_DIR/api-server" ]] && _api_check_dir="$BASE_DIR/api-server"
   if [[ -f "$_api_check_dir/index.js" ]]; then
     if ! command -v node &>/dev/null; then
-      warn "node not found — cannot check the API wrapper against its pinned release"
+      warn "node not found, cannot check the API wrapper against its pinned release"
     elif _api_line=$(node "$API_INSTALLER" --check --dir "$_api_check_dir" 2>&1); then
       _api_state=$(sed -n 's/.*state=\([a-z]*\).*/\1/p' <<<"$_api_line")
       API_FROM=$(sed -n 's/.*installed=\([^ ]*\).*/\1/p' <<<"$_api_line")
@@ -47,7 +47,7 @@ update_api_wrapper() {
     if node "$API_INSTALLER" "${_api_args[@]}"; then
       log "API wrapper is on release $API_TO"
     else
-      err "Installing API wrapper release $API_TO failed — the previous install is unchanged"
+      err "Installing API wrapper release $API_TO failed. The previous install is unchanged"
       API_UPDATE_FAILED=true
     fi
   fi
@@ -68,10 +68,10 @@ restart_api_wrapper() {
         sleep 2
         systemctl is-active "$API_SVC" &>/dev/null \
           && info "  $API_SVC is active" \
-          || warn "  $API_SVC did not come up — check: systemctl status $API_SVC"
+          || warn "  $API_SVC did not come up. Check: systemctl status $API_SVC"
       fi
     else
-      warn "No systemd unit $API_SVC — restart services/api-server manually"
+      warn "No systemd unit $API_SVC: restart services/api-server manually"
       RESTART_HINTS+=("$API_SVC")
     fi
   fi

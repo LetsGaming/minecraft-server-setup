@@ -367,7 +367,7 @@ test_wrapper_config_goes_to_the_old_folder_on_an_old_layout() {
   assert_missing "$R/services/api-server" "no services/ folder is made beside it"
 }
 
-# ── S-004: nothing implicit without a terminal, and only trusted archives ──
+# ── nothing implicit without a terminal, and only trusted archives ──
 
 test_without_a_terminal_a_file_and_y_are_required() {
   setup
@@ -416,7 +416,7 @@ test_archived_scripts_are_not_restored_without_a_terminal() {
   assert_not_contains "$(cat "$T/scripts/start.sh" 2>/dev/null)" "planted" "the scripts were not replaced"
 }
 
-# ── S-002/S-003: a restored server keeps runnable jars ──
+# ── a restored server keeps runnable jars ──
 
 test_an_hourly_restore_keeps_the_current_jars() {
   setup
@@ -449,7 +449,7 @@ test_dangling_jar_links_of_older_archives_are_repaired() {
   assert_file_content "$T/server/server.jar" stored "taken from the stored copy"
 }
 
-# ── the replaced files are kept by default (D2) ─────────────────────────────
+# ── the replaced files are kept by default ─────────────────────────────
 
 test_the_replaced_server_files_are_kept_by_default_and_replace_an_older_copy() {
   setup
@@ -492,7 +492,7 @@ test_restore_keep_old_false_deletes_the_replaced_server_files() {
   assert_missing "$T/server.pre-restore" "no copy kept when the config says so"
 }
 
-# ── carry-over of what no backup contains (D5) ──────────────────────────────
+# ── carry-over of what no backup contains ──────────────────────────────
 
 test_logs_crash_reports_and_the_ledger_are_carried_over_from_the_live_tree() {
   setup
