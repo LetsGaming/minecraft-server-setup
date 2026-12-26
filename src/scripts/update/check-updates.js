@@ -46,7 +46,9 @@ const mcVersion = args.get("mcVersion") || downloadedVersions.gameVersion;
 const modLoader = downloadedVersions.modLoader;
 const mods = downloadedVersions.mods || {};
 
-if (!mcVersion || !modLoader) {
+// A vanilla server records no mod loader and has no mods, so there is nothing
+// to check and the server update goes on.
+if (!mcVersion || (!modLoader && Object.keys(mods).length > 0)) {
   console.error(
     "Minecraft version or mod loader missing in downloaded_versions.json",
   );

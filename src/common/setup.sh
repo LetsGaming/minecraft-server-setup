@@ -270,7 +270,9 @@ run_optional_setup() {
   # Setup restart cron if enabled
   local restart_enabled
   restart_enabled=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.RESTART_SCHEDULE?.ENABLED || false)" 2>/dev/null)
-  if [ "$restart_enabled" = "true" ]; then
+  if [ "$restart_enabled" = "true" ] && [ "${SYSTEMD_USABLE:-}" = false ]; then
+    warn "Skipping the scheduled restart: smart_restart.sh needs systemd to restart the server."
+  elif [ "$restart_enabled" = "true" ]; then
     log "Setting up scheduled restart cron..."
     run_or_echo "bash \"$SCRIPT_DIR/src/setup/management/create_restart_job.sh\""
   fi
@@ -516,22 +518,18 @@ maybe_start_server() {
 # Printed at the end of a setup on a host where systemd is not running.
 print_no_systemd_notice() {
   resolve_instance_vars
-  local restart_enabled
-  restart_enabled=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.RESTART_SCHEDULE?.ENABLED || false)" 2> /dev/null || true)
   echo
   warn "systemd is not running on this computer, so no service was created."
   echo "These do not work here, because they use systemctl:"
   echo "  start.sh, shutdown.sh, restart.sh, smart_restart.sh, rollback.sh"
   echo "  manage.sh start, stop and restart"
   echo "  restores and updates cannot stop or start the server themselves"
-  if [ "$restart_enabled" = true ]; then
-    echo "  the scheduled restart: its cron job runs smart_restart.sh, which cannot restart the server"
-  fi
+  echo "  the scheduled restart (no job is created for it)"
   echo "Start the server with:"
   NO_SERVICE=true _print_start_commands "$INSTANCE_NAME" "$TARGET_DIR_NAME"
   echo "To stop it, type stop in that console. If start.sh then announces a restart, press Ctrl+C."
   echo "The server does not start by itself after a reboot."
-  echo "The backup and restart jobs are cron jobs and run only while cron runs. A container or"
+  echo "The backup job is a cron job and runs only while cron runs. A container or"
   echo "WSL may not start cron by itself: sudo service cron start"
 }
 

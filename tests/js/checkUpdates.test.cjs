@@ -41,6 +41,26 @@ function seed(inst) {
 }
 
 test(
+  "a vanilla server, which records no mod loader and has no mods, has nothing to check",
+  withInstance((inst) => {
+    inst.writeManifest({ gameVersion: "1.21.1", modLoader: null });
+    const res = inst.run("check-updates.js", ["1.21.5", "--json"]);
+    assert.equal(res.code, 0, res.stderr);
+    assert.deepEqual(JSON.parse(res.stdout).results, []);
+  }),
+);
+
+test(
+  "mods without a recorded mod loader are still an error",
+  withInstance((inst) => {
+    inst.writeManifest({ gameVersion: "1.21.1", modLoader: null, mods: { sodium: { versionId: "v1" } } });
+    const res = inst.run("check-updates.js", ["1.21.5", "--json"]);
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /mod loader/);
+  }),
+);
+
+test(
   "without --only every installed mod is checked",
   withInstance((inst) => {
     seed(inst);

@@ -137,6 +137,7 @@ ready_config() {
 test_host_without_systemd_is_set_up_without_a_service() {
   setup
   ready_config || { skip "no systemd" "node is not installed"; return 0; }
+  sed -i '/"RESTART_SCHEDULE"/,/}/ s/"ENABLED": false/"ENABLED": true/' "$T/repo/variables.json"
   export MC_SETUP_SYSTEMD_DIR="$T/no-systemd"
   local out
   out="$(run_main --y --api-server --dry-run)"
@@ -147,6 +148,7 @@ test_host_without_systemd_is_set_up_without_a_service() {
   assert_contains "$out" "create_backup_job.sh" "the backup job is still created"
   assert_not_contains "$out" "create_api_server_service.js" "the wrapper needs systemd and is skipped"
   assert_contains "$out" "manage.sh start, stop and restart" "names what does not work"
+  assert_not_contains "$out" "create_restart_job.sh" "no restart job that could only warn players and fail"
   assert_contains "$out" "screen -S" "says how to start the server"
   assert_contains "$out" "sudo service cron start" "says what the scheduled jobs need"
 }
