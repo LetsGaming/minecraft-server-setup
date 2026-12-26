@@ -14,13 +14,17 @@ if [[ -d "$HERE/src/mirror" ]]; then
   FROM_CHECKOUT=true
   CODE_DIR="$HERE/src/mirror"
   TIMER_LIB="$HERE/src/setup/management/timer_lib.sh"
+  OUT_LIB="$HERE/src/scripts/common/out.sh"
 else
   CODE_DIR="$HERE"
   TIMER_LIB="$HERE/lib/timer_lib.sh"
+  OUT_LIB="$HERE/lib/out.sh"
 fi
 # Root runs the helper from here, out of the server user's reach.
 ROOT_LIB=/usr/local/lib/mc-mirror
 [[ "${MC_MIRROR_TEST:-}" != 1 ]] || ROOT_LIB="${MC_MIRROR_LIB:-$ROOT_LIB}"
+# shellcheck source=src/mirror/lib/out.sh
+source "$CODE_DIR/lib/out.sh"
 # shellcheck source=src/mirror/lib/config.sh
 source "$CODE_DIR/lib/config.sh"
 # shellcheck source=src/mirror/lib/rules.sh
@@ -53,9 +57,9 @@ Common: --dry-run  show what would change, change nothing
 EOF
 }
 
-die() { echo "[mirror] ERROR: $*" >&2; exit 1; }
-say() { echo "[mirror] $*"; }
-usage_die() { echo "[mirror] ERROR: $* (see mirror.sh --help); nothing was done" >&2; exit 64; }
+die() { error "[mirror] $*"; exit 1; }
+say() { info "[mirror] $*"; }
+usage_die() { error "[mirror] $* (see mirror.sh --help); nothing was done"; exit 64; }
 # A following option is not a value: it would otherwise be swallowed.
 need_value() { [[ $# -ge 2 && "$2" != --* ]] || usage_die "$1 needs a value"; }
 
@@ -178,6 +182,7 @@ install_code() {
   [[ -f "$CODE_DIR/prepare_mods.js" ]] && cp -f "$CODE_DIR/prepare_mods.js" "$MIRROR_HOME/prepare_mods.js"
   [[ -f "$CODE_DIR/pins.json" ]] && cp -f "$CODE_DIR/pins.json" "$MIRROR_HOME/pins.json"
   cp -f "$TIMER_LIB" "$MIRROR_HOME/lib/timer_lib.sh"
+  cp -f "$OUT_LIB" "$MIRROR_HOME/lib/out.sh"
   cp -f "$HERE/mirror.sh" "$MIRROR_HOME/mirror.sh"
   chmod 755 "$MIRROR_HOME/bin/"*.sh "$MIRROR_HOME/mirror.sh"
   chmod 700 "$MIRROR_HOME"

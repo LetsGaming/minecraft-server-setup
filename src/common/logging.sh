@@ -1,9 +1,9 @@
 #!/bin/bash
 set -e
 
-log() { echo "[INFO] $1"; }
-warn() { echo "[WARN] $1"; }
-error() { echo "[ERROR] $1"; }
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common/out.sh"
+log() { info "$1"; }
 
 run_or_echo() {
   if [ "$DRY_RUN" = true ]; then

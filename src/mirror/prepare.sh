@@ -17,6 +17,8 @@ set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "$HERE/lib/config.sh" ]]; then LIB="$HERE/lib"; else LIB="$HERE/src/mirror/lib"; fi
+# shellcheck source=lib/out.sh
+source "$LIB/out.sh"
 # shellcheck source=lib/config.sh
 source "$LIB/config.sh"
 # shellcheck source=lib/rules.sh
@@ -35,8 +37,8 @@ while (($#)); do
   esac
 done
 
-die() { echo "[prepare] ERROR: $*" >&2; exit 1; }
-say() { echo "[prepare] $*"; }
+die() { error "[prepare] $*"; exit 1; }
+say() { info "[prepare] $*"; }
 NODE="${MIRROR_NODE:-node}"
 
 [[ -n "$SCRIPTS_DIR" && -f "$SCRIPTS_DIR/common/variables.txt" ]] || die "pass --scripts-dir with a deployed scripts folder"

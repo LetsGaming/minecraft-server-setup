@@ -136,4 +136,4 @@ Add a test and a `CHANGELOG.md` entry in every case.
 - For a fix, write the failing test first.
 - Add a `CHANGELOG.md` entry under `[Unreleased]`.
 - Shell options differ per script. Keep what the file has. `main.sh` and most small scripts use `set -e`. `migrate.sh`, `restore.sh`, `rollback.sh`, `service_user.sh` and `root_helper.sh` use `set -euo pipefail`; `mirror.sh` and its jobs add `-E`. `backup.sh` adds `errtrace` to `set -e`. `upgrade.sh` has no `-e`, `doctor.sh` turns it off, and `src/vanilla/start.sh` leaves it out on purpose.
-- Errors: `migrate.sh`, `mirror.sh` and most Node tools write them to stderr. Do the same in new code. Older shell code is mixed: `error()` in `src/common/logging.sh` prints to stdout.
+- Output: status lines are `[LEVEL] text` with `INFO`, `WARN`, `ERROR` or `OK`, and warnings and errors go to stderr. Use `info`, `ok`, `warn`, `error` from `src/scripts/common/out.sh` (timestamped logs: `out_line`) or `src/scripts/update/lib/out.js`. Do not define a prefix function of your own; `tests/shell/test_out.sh` lists the exceptions.

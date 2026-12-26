@@ -4,6 +4,8 @@
 # Source after load_variables.sh. Functions return non-zero and log instead of
 # exiting, except bk_die.
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../common/out.sh"
 if [[ -n "${_BK_COMMON_LOADED:-}" ]]; then return 0 2>/dev/null || true; fi
 _BK_COMMON_LOADED=1
 
@@ -19,12 +21,7 @@ BK_EX_SKIP=75       # lock held, nothing done
 bk_log() {
   local level="$1"
   shift
-  local line
-  line="$(date +'%F %T') [$level] [$BK_COMPONENT] $*"
-  echo "$line"
-  if [[ "${BK_LOG_STDERR:-}" == 1 && ( "$level" == WARN || "$level" == ERROR ) ]]; then
-    echo "$line" >&2
-  fi
+  out_line "$level" "$(date +'%F %T') [$level] [$BK_COMPONENT] $*"
 }
 
 bk_set_stage() { BK_STAGE="$1"; }

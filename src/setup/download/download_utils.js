@@ -1,4 +1,5 @@
 const fs = require("fs");
+const output = require("../../scripts/update/lib/out");
 const path = require("path");
 const crypto = require("crypto");
 const axios = require("axios");
@@ -141,12 +142,12 @@ function downloadFile(url, fileName, totalSize, opts = {}) {
         });
 
         writer.on("error", (err) => {
-          console.error("Error writing file:", err);
+          output.error("Error writing file:", err);
           fail(reject, err);
         });
       })
       .catch((err) => {
-        console.error("Download error:", err.response?.data || err.message);
+        output.error("Download error:", err.response?.data || err.message);
         fail(reject, err);
       });
   });
@@ -164,8 +165,8 @@ function getDownloadedVersions() {
   try {
     return JSON.parse(fs.readFileSync(VERSIONS_FILE_PATH, "utf-8"));
   } catch (err) {
-    console.warn(
-      "Warning: Could not parse downloaded_versions.json. Assuming no mods are downloaded."
+    output.warn(
+      "Could not parse downloaded_versions.json. Assuming no mods are downloaded."
     );
     return null;
   }
@@ -176,7 +177,7 @@ function readVersionsFile() {
   try {
     return JSON.parse(fs.readFileSync(VERSIONS_FILE_PATH, "utf-8"));
   } catch {
-    console.warn("Warning: Could not parse downloaded_versions.json. Overwriting...");
+    output.warn("Could not parse downloaded_versions.json. Overwriting...");
     return {};
   }
 }
@@ -202,7 +203,7 @@ function saveDownloadedVersion(type, modId, fileId, modLoader = null, gameVersio
   if (!existing.mods) existing.mods = {};
 
   if (type !== "modpack" && type !== "mods") {
-    console.warn(`Warning: Unknown type '${type}' provided. Skipping.`);
+    output.warn(`Unknown type '${type}' provided. Skipping.`);
     return;
   }
 
@@ -291,7 +292,7 @@ async function getJavaVersionFor(mcVersion) {
   }
 
   // Fallback for very old versions that don't have javaVersion in metadata
-  console.warn(
+  output.warn(
     `No javaVersion field in metadata for ${mcVersion}. Falling back to Java 8.`
   );
   return "8";

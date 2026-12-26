@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common/out.sh"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common/server_control.sh"
 source "$SCRIPT_DIR/common/archive_restore.sh"
@@ -31,12 +33,12 @@ Options:
 EOF
       exit 0
       ;;
-    *) echo "[ERROR] Unknown argument: $1"; exit 1 ;;
+    *) error "Unknown argument: $1"; exit 1 ;;
   esac
 done
 
 if ! [[ "$WARN_TIME" =~ ^[0-9]+$ ]]; then
-  echo "[ERROR] --warn must be a whole number of seconds, got: $WARN_TIME"
+  error "--warn must be a whole number of seconds, got: $WARN_TIME"
   exit 1
 fi
 WARN_TIME=$((10#$WARN_TIME))
@@ -45,11 +47,11 @@ WARN_TIME=$((10#$WARN_TIME))
 # restarted.
 confirm_restart() {
   if ! wait_for_server_ready 120; then
-    echo "[ERROR] $INSTANCE_NAME did not come back after the restart. Check it with: systemctl status $INSTANCE_NAME.service and: journalctl -u $INSTANCE_NAME.service -n 100" >&2
+    error "$INSTANCE_NAME did not come back after the restart. Check it with: systemctl status $INSTANCE_NAME.service and: journalctl -u $INSTANCE_NAME.service -n 100"
     wait_for_notifications
     exit 1
   fi
-  echo "[INFO] Server restarted."
+  info "Server restarted."
   notify_success "server_restart" "$1"
 }
 
@@ -59,10 +61,10 @@ confirm_restart() {
 SERVER_STATE=0
 server_is_running || SERVER_STATE=$?
 if (( SERVER_STATE == 1 )); then
-  echo "[INFO] Server is not running. Nothing to restart."
+  info "Server is not running. Nothing to restart."
   exit 0
 elif (( SERVER_STATE != 0 )); then
-  echo "[ERROR] Cannot tell whether $INSTANCE_NAME is running; not restarting. Check it with: systemctl status $INSTANCE_NAME.service" >&2
+  error "Cannot tell whether $INSTANCE_NAME is running; not restarting. Check it with: systemctl status $INSTANCE_NAME.service"
   exit 1
 fi
 
@@ -71,12 +73,12 @@ PLAYER_COUNT_KNOWN=true
 if ! PLAYER_COUNT=$(get_player_count 2>/dev/null); then
   PLAYER_COUNT_KNOWN=false
   PLAYER_COUNT="unknown"
-  echo "[WARN] Could not tell how many players are online; treating the server as occupied."
+  warn "Could not tell how many players are online; treating the server as occupied."
 fi
 
 if [[ "$PLAYER_COUNT_KNOWN" == true && "$PLAYER_COUNT" -eq 0 && "$FORCE" != true && "$RESTART_SKIP_IF_EMPTY" == "true" ]]; then
-  echo "[INFO] No players online. Restarting immediately (no warning needed)."
-  save_and_wait 2>/dev/null || true
+  info "No players online. Restarting immediately (no warning needed)."
+  save_and_wait || true
   systemctl_cmd restart
   confirm_restart "Server $INSTANCE_NAME restarted (no players online)."
   wait_for_notifications
@@ -84,9 +86,9 @@ if [[ "$PLAYER_COUNT_KNOWN" == true && "$PLAYER_COUNT" -eq 0 && "$FORCE" != true
 fi
 
 if [[ "$PLAYER_COUNT_KNOWN" == true ]]; then
-  echo "[INFO] $PLAYER_COUNT player(s) online. Warning before restart..."
+  info "$PLAYER_COUNT player(s) online. Warning before restart..."
 else
-  echo "[INFO] Warning before restart..."
+  info "Warning before restart..."
 fi
 
 # ── Warning phase ──
@@ -101,7 +103,7 @@ else
 fi
 
 # ── Save and restart ──
-save_and_wait 2>/dev/null || true
+save_and_wait || true
 announce "Server §6is restarting§r now!"
 systemctl_cmd restart
 

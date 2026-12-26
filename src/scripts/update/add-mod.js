@@ -12,6 +12,7 @@
 // build instead of resolving the newest compatible one.
 
 const fs = require("fs");
+const output = require("./lib/out");
 const path = require("path");
 const axios = require("axios");
 // S-015: a half-open connection must not hang this script forever, least of
@@ -98,7 +99,7 @@ function readVersionsFile() {
   try {
     return readManifest(downloadedVersionsPath);
   } catch (err) {
-    console.error(err.message);
+    output.error(err.message);
     process.exit(1);
   }
 }
@@ -384,13 +385,13 @@ async function main() {
   // skipped for the requested mod — but dependencies still need both to
   // resolve their own compatible builds.
   if (!versionId && !mcVersion) {
-    console.error(
+    output.error(
       "Minecraft version unknown. Pass --mcVersion=... or ensure gameVersion is set in downloaded_versions.json.",
     );
     process.exit(1);
   }
   if (!versionId && !modLoader) {
-    console.error(
+    output.error(
       "Mod loader unknown. Pass --modLoader=... or ensure modLoader is set in downloaded_versions.json.",
     );
     process.exit(1);
@@ -398,7 +399,7 @@ async function main() {
 
   const serverPath = vars.SERVER_PATH;
   if (!serverPath || !fs.existsSync(serverPath)) {
-    console.error(`Invalid SERVER_PATH: "${serverPath}"`);
+    output.error(`Invalid SERVER_PATH: "${serverPath}"`);
     process.exit(1);
   }
 
@@ -442,7 +443,7 @@ async function main() {
 
 if (!JSON_MODE) {
   main().catch((err) => {
-    console.error(err instanceof InstallError ? err.message : `Fatal: ${err.message}`);
+    output.error(err instanceof InstallError ? err.message : `Fatal: ${err.message}`);
     process.exit(1);
   });
 } else {
@@ -458,7 +459,7 @@ if (!JSON_MODE) {
   main()
     .then(() => emitJson({ ok: true, slug }))
     .catch((e) => {
-      if (e instanceof InstallError) console.error(e.message);
+      if (e instanceof InstallError) output.error(e.message);
       if (e && e.__exit === 0) {
         emitJson({ ok: true, slug });
         return;

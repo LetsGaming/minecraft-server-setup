@@ -9,6 +9,8 @@ set -e
 # <target>/services/api-server/. A checkout from the submodule days can still
 # hold an untracked src/scripts/api-server/; it is skipped.
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 : "${SCRIPT_DIR:?SCRIPT_DIR not set}"
 : "${MAIN_DIR:?MAIN_DIR not set}"
 : "${TARGET_DIR_NAME:?TARGET_DIR_NAME not set}"
@@ -37,7 +39,7 @@ if [ -f "$UPDATE_DIR/package.json" ]; then
   if ( cd "$UPDATE_DIR" && if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi ); then
     echo "  done"
   else
-    echo "  Failed to install in $UPDATE_DIR" >&2
+    error "Failed to install in $UPDATE_DIR"
     exit 1
   fi
 fi

@@ -98,7 +98,7 @@ _bk_exit() {
   set +e
   if $_AUTO_SAVE_DISABLED; then
     bk_log INFO "Re-enabling auto-save (cleanup trap)..."
-    enable_auto_save 2>/dev/null || bk_log WARN "Failed to re-enable auto-save; run /save-on manually"
+    enable_auto_save || bk_log WARN "Failed to re-enable auto-save; run /save-on manually"
     _AUTO_SAVE_DISABLED=false
   fi
   if [[ -n "$PART_FILE" ]]; then
@@ -112,7 +112,7 @@ _bk_exit() {
       130|143|129) reason="interrupted (signal, exit $rc)" ;;
     esac
     bk_log ERROR "Backup failed at stage '$BK_STAGE': $reason"
-    send_message "Backup failed: $reason" 2>/dev/null || true
+    send_message "Backup failed: $reason" || true
     notify_error "backup_failed" "Backup failed at stage '$BK_STAGE': $reason. No backup was made." || true
     NOTIFIED=true
     bk_state_write_last "$rc" "${ARCHIVE_TYPE:-hourly}" "" 0 "$(( $(date +%s) - START_TIME ))" "$BK_STAGE" 2>/dev/null || true

@@ -1,5 +1,6 @@
 // download_server.js
 const fs     = require("fs");
+const output = require("../../scripts/update/lib/out");
 const path   = require("path");
 const { spawn } = require("child_process");
 const {
@@ -35,7 +36,7 @@ async function installMinecraftServer() {
       await installVanillaServer(versionId, metadataUrl);
     }
   } catch (err) {
-    console.error("Server installation failed:", err.message);
+    output.error("Server installation failed:", err.message);
     process.exit(1);
   }
 }
@@ -151,7 +152,7 @@ async function installMods(versionId) {
 
     const modFile = path.join(__dirname, `${name}_mods.txt`);
     if (!fs.existsSync(modFile)) {
-      console.warn(`Missing ${modFile}, skipping.`);
+      output.warn(`Missing ${modFile}, skipping.`);
       continue;
     }
 

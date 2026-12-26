@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../common/out.sh"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common/server_control.sh"
 source "$SCRIPT_DIR/../common/archive_restore.sh"
@@ -58,13 +60,13 @@ review_and_install_unit() {
 
     if [[ -f "$dest" ]]; then
         if cmp -s "$src" "$dest"; then
-            echo "[INFO]   = $name is unchanged"
+            info "  = $name is unchanged"
             return 1
         fi
-        echo "[INFO]   $name differs from the installed unit:"
+        info "  $name differs from the installed unit:"
         diff -u "$dest" "$src" | sed 's/^/           /' || true
     else
-        echo "[INFO]   $name is not installed yet. Contents:"
+        info "  $name is not installed yet. Contents:"
         sed 's/^/           | /' "$src"
     fi
 
@@ -77,13 +79,13 @@ review_and_install_unit() {
     fi
 
     if ! $approved; then
-        echo "[WARN]   ✗ $name NOT installed. Review it, then rerun with --install-units or copy it yourself."
+        warn "  ✗ $name NOT installed. Review it, then rerun with --install-units or copy it yourself."
         return 1
     fi
 
     sudo cp "$src" "$dest"
     sudo chmod 644 "$dest"
-    echo "[INFO]   ✓ $dest"
+    info "  ✓ $dest"
     return 0
 }
 
@@ -179,7 +181,7 @@ find_backup_by_age() {
 }
 
 if [[ ! -d "$BACKUP_DIR" && -z "$SPECIFIC_BACKUP" ]]; then
-    echo "[ERROR] No backups folder at $BACKUP_DIR; nothing to restore from."
+    error "No backups folder at $BACKUP_DIR; nothing to restore from."
     exit 1
 fi
 
@@ -187,19 +189,19 @@ if [[ -n "$SPECIFIC_BACKUP" ]]; then
     BACKUP_TO_RESTORE=$(resolve_backup_file "$SPECIFIC_BACKUP" "$BACKUP_DIR") || exit 1
 elif [[ -n "$RELATIVE_TIME" ]]; then
     AGO_SECONDS=$(normalize_relative_time "$RELATIVE_TIME") || {
-        echo "[ERROR] Invalid time format for --ago: $RELATIVE_TIME"; exit 1;
+        error "Invalid time format for --ago: $RELATIVE_TIME"; exit 1;
     }
-    CHOICE="$(find_backup_by_age "$AGO_SECONDS")" || { echo "[ERROR] No suitable backup found."; exit 1; }
+    CHOICE="$(find_backup_by_age "$AGO_SECONDS")" || { error "No suitable backup found."; exit 1; }
     CHOSEN_EPOCH="${CHOICE%% *}"
     BACKUP_TO_RESTORE="${CHOICE#* }"
     TARGET_EPOCH=$(( $(date +%s) - AGO_SECONDS ))
     DISTANCE=$(( CHOSEN_EPOCH - TARGET_EPOCH )); (( DISTANCE < 0 )) && DISTANCE=$(( -DISTANCE ))
-    echo "[INFO] Requested: $(date -d "@$TARGET_EPOCH" +'%F %T') ($RELATIVE_TIME ago); closest backup: $(date -d "@$CHOSEN_EPOCH" +'%F %T') ($(basename "$BACKUP_TO_RESTORE"))"
+    info "Requested: $(date -d "@$TARGET_EPOCH" +'%F %T') ($RELATIVE_TIME ago); closest backup: $(date -d "@$CHOSEN_EPOCH" +'%F %T') ($(basename "$BACKUP_TO_RESTORE"))"
     if (( DISTANCE * 2 > AGO_SECONDS )); then
         if $SKIP_CONFIRMATION; then
-            echo "[WARN] That backup is $((DISTANCE / 60)) minutes away from the requested time; continuing because of --y."
+            warn "That backup is $((DISTANCE / 60)) minutes away from the requested time; continuing because of --y."
         else
-            echo "[ERROR] The closest backup is $((DISTANCE / 60)) minutes away from the requested time (more than half of $RELATIVE_TIME). Pass --file to choose it explicitly, or --y to accept it."
+            error "The closest backup is $((DISTANCE / 60)) minutes away from the requested time (more than half of $RELATIVE_TIME). Pass --file to choose it explicitly, or --y to accept it."
             exit 1
         fi
     fi
@@ -207,7 +209,7 @@ else
     BACKUP_TO_RESTORE=$(find_latest_backup)
 fi
 
-[[ -n "${BACKUP_TO_RESTORE:-}" && -e "$BACKUP_TO_RESTORE" ]] || { echo "[ERROR] No suitable backup found."; exit 1; }
+[[ -n "${BACKUP_TO_RESTORE:-}" && -e "$BACKUP_TO_RESTORE" ]] || { error "No suitable backup found."; exit 1; }
 # From here on every check and the extraction use the opened inode (S-004).
 archive_open_trusted "$BACKUP_TO_RESTORE" || exit 1
 # A name chosen by the script, not the operator, must be backed by its sidecar
@@ -215,7 +217,7 @@ archive_open_trusted "$BACKUP_TO_RESTORE" || exit 1
 # restored silently.
 [[ -n "$SPECIFIC_BACKUP" ]] || archive_name_is_credible "$BACKUP_TO_RESTORE" "$AR_FD" || exit 1
 
-echo "[INFO] Selected backup: $BACKUP_TO_RESTORE"
+info "Selected backup: $BACKUP_TO_RESTORE"
 
 # Replacing the world under a live server corrupts it, so a running server is
 # a hard stop. Stop the server first (or use rollback.sh, which does it).
@@ -225,13 +227,13 @@ require_restore_space "$SERVER_PATH" "$BACKUP_TO_RESTORE" "$AR_FD" || exit $?
 
 if [[ -d "$SERVER_PATH" && -n "$(ls -A "$SERVER_PATH")" ]]; then
     if [[ "$KEEP_MODE" == keep ]]; then
-        echo "[WARN] $SERVER_PATH will be replaced; the current files are kept at ${SERVER_PATH%/}.pre-restore for $RESTORE_KEEP_OLD_DAYS days."
+        warn "$SERVER_PATH will be replaced; the current files are kept at ${SERVER_PATH%/}.pre-restore for $RESTORE_KEEP_OLD_DAYS days."
     else
-        echo "[WARN] $SERVER_PATH is not empty and will be replaced; the current files are deleted."
+        warn "$SERVER_PATH is not empty and will be replaced; the current files are deleted."
     fi
     if [ "$SKIP_CONFIRMATION" = false ]; then
         read -rp "Continue with restore? (y/N): " confirm
-        [[ "$confirm" =~ ^[Yy]$ ]] || { echo "[INFO] Restore aborted."; exit 0; }
+        [[ "$confirm" =~ ^[Yy]$ ]] || { info "Restore aborted."; exit 0; }
     fi
 fi
 
@@ -256,7 +258,7 @@ trap _restore_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo "[INFO] Restoring backup..."
+info "Restoring backup..."
 extract_archive_fd "$AR_FD" "$AR_FORMAT" "$STAGING_DIR" || exit 1
 scan_staged_tree "$STAGING_DIR" || exit 1
 # Hourly archives hold no jars, older archives hold dangling jar links (S-002,
@@ -273,7 +275,7 @@ require_server_stopped || exit 3
 swap_server_dir "$STAGING_DIR" "$SERVER_PATH" "$KEEP_MODE" || exit 1
 SWAPPED=true
 
-echo "[INFO] Server data restored."
+info "Server data restored."
 
 # ── restore instance metadata ──
 # Archive backups embed a .mc-meta directory containing the scripts tree,
@@ -281,7 +283,7 @@ echo "[INFO] Server data restored."
 # management infrastructure is fully rebuilt alongside the server data.
 META_DIR="$SERVER_PATH/.mc-meta"
 if [[ -d "$META_DIR" ]]; then
-  echo "[INFO] Restoring instance metadata..."
+  info "Restoring instance metadata..."
 
   INSTANCE_SCRIPTS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"   # <root>/scripts/<instance>
   # The install root, not the server dir's parent (<root>/instances).
@@ -297,21 +299,21 @@ if [[ -d "$META_DIR" ]]; then
     [[ "$answer" =~ ^[Yy]$ ]] && restore_scripts=true
   fi
   if [[ -d "$META_DIR/scripts" ]] && ! $restore_scripts; then
-    echo "[INFO]   - scripts/ left as they are (pass --with-scripts to restore them)"
+    info "  - scripts/ left as they are (pass --with-scripts to restore them)"
   fi
   if [[ -d "$META_DIR/scripts" ]] && $restore_scripts; then
     rsync -a "$META_DIR/scripts/" "$INSTANCE_SCRIPTS_DIR/"
-    echo "[INFO]   ✓ scripts/"
+    info "  ✓ scripts/"
 
     # Reinstall node_modules, which the backup excludes. Only update/ has any
     # since the web interface was retired.
     _update_dir="$INSTANCE_SCRIPTS_DIR/update"
     if [[ -f "$_update_dir/package.json" ]]; then
-      echo "[INFO]   npm install in update/..."
+      info "  npm install in update/..."
       if [[ -f "$_update_dir/package-lock.json" ]]; then _npm=(npm ci); else _npm=(npm install); fi
       "${_npm[@]}" --omit=dev --prefix "$_update_dir" >/dev/null \
-        && echo "[INFO]     ✓ update/node_modules" \
-        || echo "[WARN]     npm install failed in update/; run manually"
+        && info "    ✓ update/node_modules" \
+        || warn "    npm install failed in update/; run manually"
     fi
   fi
 
@@ -325,7 +327,7 @@ if [[ -d "$META_DIR" ]]; then
       # unit. Reinstalling it here would quietly bring a retired, credentialed
       # service back up on a host the operator had already cleaned.
       if [[ "$svc_name" == *-manager.service ]]; then
-        echo "[INFO]   - skipped $svc_name (the web interface was retired)"
+        info "  - skipped $svc_name (the web interface was retired)"
         continue
       fi
       if review_and_install_unit "$svc_file" "$svc_name"; then
@@ -334,7 +336,7 @@ if [[ -d "$META_DIR" ]]; then
     done
     if $units_installed; then
       sudo systemctl daemon-reload
-      echo "[INFO]   ✓ systemctl daemon-reload"
+      info "  ✓ systemctl daemon-reload"
     fi
   fi
 
@@ -346,23 +348,23 @@ if [[ -d "$META_DIR" ]]; then
     mkdir -p "$API_DIR"
     cp "$META_DIR/api-server-config.json" "$API_DIR/api-server-config.json"
     chmod 600 "$API_DIR/api-server-config.json"
-    echo "[INFO]   ✓ api-server-config.json -> $API_DIR/"
-    echo "[INFO]     If the wrapper runs as its own user (API_SERVER.SERVICE_USER), run"
-    echo "[INFO]     src/setup/management/service_user.sh again so it can read the file."
+    info "  ✓ api-server-config.json -> $API_DIR/"
+    info "    If the wrapper runs as its own user (API_SERVER.SERVICE_USER), run"
+    info "    src/setup/management/service_user.sh again so it can read the file."
   fi
 
   # Clean .mc-meta out of the server root: it has no place there at runtime
   rm -rf "$META_DIR"
 
-  echo "[INFO] Metadata restore complete."
+  info "Metadata restore complete."
   echo ""
-  echo "[INFO] Services are never started by a restore."
-  echo "[INFO] Review the restored config, then start manually:"
+  info "Services are never started by a restore."
+  info "Review the restored config, then start manually:"
   echo "         sudo systemctl enable --now ${INSTANCE_NAME}.service"
   echo "         sudo systemctl enable --now ${TARGET_DIR_NAME}-api-server.service"
 else
-  echo "[WARN] No .mc-meta found in archive; metadata not restored."
+  warn "No .mc-meta found in archive; metadata not restored."
   echo "       This is expected for hourly backups or archives created before this feature."
 fi
 
-echo "[INFO] Restore complete."
+info "Restore complete."

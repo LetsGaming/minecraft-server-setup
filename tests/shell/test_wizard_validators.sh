@@ -128,6 +128,8 @@ test_validators_match_load_variables() {
   setup
   mkdir -p "$T/src/setup/common"
   cp "$REPO/src/setup/common/loadVariables.js" "$T/src/setup/common/"
+  mkdir -p "$T/src/scripts/update/lib"
+  cp "$REPO/src/scripts/update/lib/out.js" "$T/src/scripts/update/lib/"
   local name js_ok sh_ok mismatches="" example="$REPO/variables.example.json" out="$T/variables.json" loader="$T/src/setup/common/loadVariables.js"
   if command -v cygpath > /dev/null 2>&1; then
     example="$(cygpath -m "$example")"; out="$(cygpath -m "$out")"; loader="$(cygpath -m "$loader")"

@@ -10,6 +10,8 @@
 # Needs MIRROR_SCRIPTS_DIR (the instance's deployed scripts folder) in the
 # environment before mirror_load runs.
 
+# shellcheck source=out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/out.sh"
 # shellcheck source=rules.sh
 source "$(dirname "${BASH_SOURCE[0]}")/rules.sh"
 
@@ -21,9 +23,9 @@ EX_CONFIG=78
 
 FAIL_REASON=""
 
-mirror_log() { printf '%s [%s] %s\n' "$(date '+%F %T')" "$1" "${*:2}"; }
+mirror_log() { out_line "$1" "$(date '+%F %T') [$1] ${*:2}"; }
 # Errors go to stderr, so a die inside a $(...) is not swallowed into its value.
-mirror_die() { local rc=$1; shift; mirror_log ERROR "$*" >&2; FAIL_REASON="$*"; exit "$rc"; }
+mirror_die() { local rc=$1; shift; mirror_log ERROR "$*"; FAIL_REASON="$*"; exit "$rc"; }
 
 # Matches the server's "Done" line at the end of a start (26.x and older).
 MIRROR_DONE_RE='^\[[0-9:]+\] \[[^]/]+/INFO\]: Done \([0-9.]+s\)!'

@@ -43,8 +43,8 @@ _sm_stamp() { date +%Y%m%d-%H%M%S; }
 
 _sm_say() {
   case "$1" in
-    ok)   if declare -F log > /dev/null; then log "$2"; else echo "[ok] $2"; fi ;;
-    warn) if declare -F warn > /dev/null; then warn "$2"; else echo "[warn] $2" >&2; fi ;;
+    ok)   if declare -F log > /dev/null; then log "$2"; else echo "[OK] $2"; fi ;;
+    warn) if declare -F warn > /dev/null; then warn "$2"; else echo "[WARN] $2" >&2; fi ;;
     info) if declare -F info > /dev/null; then info "$2"; else echo "    $2"; fi ;;
   esac
 }

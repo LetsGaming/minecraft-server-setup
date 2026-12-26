@@ -1,4 +1,5 @@
 const { execSync, execFileSync } = require("child_process");
+const output = require("../../scripts/update/lib/out");
 const { jabbaInstallCommand } = require("../../scripts/update/lib/jabba");
 const { JAVA } = require("../../../variables.json");
 const {
@@ -40,7 +41,7 @@ function getLatestJabbaCandidate(javaVersion) {
     versions.sort((a, b) => semver.rcompare(verOf(a), verOf(b)));
     return versions[0];
   } catch (err) {
-    console.error(`Failed to fetch remote Jabba versions: ${err.message}`);
+    output.error(`Failed to fetch remote Jabba versions: ${err.message}`);
     process.exit(1);
   }
 }
@@ -54,7 +55,7 @@ function installJava(candidate) {
     console.log(`Java ${candidate} installed and activated.`);
     setServerVariable(candidate);
   } catch (err) {
-    console.error(`Java installation failed: ${err.message}`);
+    output.error(`Java installation failed: ${err.message}`);
     process.exit(1);
   }
 }
@@ -93,7 +94,7 @@ function setServerVariable(candidate) {
 (async () => {
   let mcVersion = JAVA.SERVER.VANILLA.VERSION;
   if (!mcVersion) {
-    console.error(
+    output.error(
       "Minecraft version not specified in JAVA.SERVER.VANILLA.VERSION",
     );
     process.exit(1);
@@ -115,7 +116,7 @@ function setServerVariable(candidate) {
     const jabbaCandidate = getLatestJabbaCandidate(javaVersion);
     installJava(jabbaCandidate);
   } catch (err) {
-    console.error(err.message);
+    output.error(err.message);
     process.exit(1);
   }
 })();

@@ -42,8 +42,9 @@ while (($#)); do
   esac
 done
 
-say() { echo "[mirror] $*"; }
-fail() { echo "[mirror] ERROR: $*" >&2; exit 1; }
+# This file is installed alone, so it keeps the format of out.sh by hand.
+say() { echo "[INFO] [mirror] $*"; }
+fail() { echo "[ERROR] [mirror] $*" >&2; exit 1; }
 
 if [[ "$TEST_MODE" != 1 && "$DRY_RUN" != true && "$(id -u)" != 0 ]]; then
   fail "run this through sudo (it changes accounts, sshd and sudoers)"

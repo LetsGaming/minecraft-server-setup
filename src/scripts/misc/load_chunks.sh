@@ -2,6 +2,8 @@
 
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../common/out.sh"
 # Get the absolute path of the directory where *this script* resides
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -40,7 +42,7 @@ seed_online_players() {
 # Check if Chunky mod is installed
 check_chunky_mod() {
     if ! find "$SERVER_PATH/mods" -maxdepth 1 -type f | grep -iE '/[^/]*c[\-_]*h[\-_]*u[\-_]*n[\-_]*k[\-_]*y[^/]*' >/dev/null; then
-        echo "[ERROR] Chunky mod is not installed."
+        error "Chunky mod is not installed."
         return 1
     fi
     return 0
@@ -52,7 +54,7 @@ check_world_exists() {
     send_command "/chunky world $world_name"
     log_output=$(read_log)
     if echo "$log_output" | grep -q "chunky world $world_name - Set the world target"; then
-        echo "[ERROR] World '$world_name' is not valid or does not exist."
+        error "World '$world_name' is not valid or does not exist."
         return 1
     fi
     return 0
@@ -60,7 +62,7 @@ check_world_exists() {
 
 # Start chunk loading process
 start_chunk_loading() {
-    echo "[INFO] Starting chunk loading for $WORLD with a $RADIUS block radius."
+    info "Starting chunk loading for $WORLD with a $RADIUS block radius."
     send_command "/chunky spawn"
     send_command "/chunky radius $RADIUS"
     send_command "/chunky start"
@@ -68,12 +70,12 @@ start_chunk_loading() {
 }
 
 pause_chunk_loading() {
-    echo "[INFO] Pausing chunk loading due to players online."
+    info "Pausing chunk loading due to players online."
     send_command "/chunky pause"
 }
 
 resume_chunk_loading() {
-    echo "[INFO] Resuming chunk loading as no players are online."
+    info "Resuming chunk loading as no players are online."
     send_command "/chunky continue"
 }
 
@@ -118,7 +120,7 @@ while [[ $# -gt 0 ]]; do
                 RADIUS="$2"
                 shift 2
             else
-                echo "[ERROR] Invalid radius: $2"
+                error "Invalid radius: $2"
                 exit 1
             fi
             ;;
@@ -127,12 +129,12 @@ while [[ $# -gt 0 ]]; do
                 QUIET_INTERVAL="$2"
                 shift 2
             else
-                echo "[ERROR] Invalid quiet interval: $2"
+                error "Invalid quiet interval: $2"
                 exit 1
             fi
             ;;
         *)
-            echo "[ERROR] Unknown argument: $1"
+            error "Unknown argument: $1"
             exit 1
             ;;
     esac
@@ -147,7 +149,7 @@ start_chunk_loading
 
 # Ensure latest.log exists
 if [[ ! -f "$LOG_FILE" ]]; then
-    echo "[INFO] Waiting for latest.log to be created..."
+    info "Waiting for latest.log to be created..."
     while [[ ! -f "$LOG_FILE" ]]; do sleep 1; done
 fi
 
@@ -156,15 +158,15 @@ fi
 LOG_OFFSET=$(_log_size)
 
 if ! seed_online_players; then
-    echo "[WARN] Could not tell who is online. Chunk loading stays paused until the server answers /list after a player leaves."
+    warn "Could not tell who is online. Chunk loading stays paused until the server answers /list after a player leaves."
     pause_chunk_loading
 elif [[ ${#ONLINE_PLAYERS[@]} -gt 0 ]]; then
-    echo "[INFO] ${#ONLINE_PLAYERS[@]} player(s) online at startup."
+    info "${#ONLINE_PLAYERS[@]} player(s) online at startup."
     pause_chunk_loading
 fi
 
 # Monitor the log for join/leave events
-echo "[INFO] Monitoring player join/leave events..."
+info "Monitoring player join/leave events..."
 
 tail -c +"$((LOG_OFFSET + 1))" -F "$LOG_FILE" | while read -r line; do
     if match_player_event "$line"; then

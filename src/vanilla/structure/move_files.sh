@@ -6,6 +6,8 @@ set -e
 # cp -r + rm is used (rather than mv) so existing subdirectories in the instance
 # dir are merged rather than colliding, matching the original recursive move.
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 : "${SCRIPT_DIR:?SCRIPT_DIR not set}"
 : "${MAIN_DIR:?MAIN_DIR not set}"
 : "${TARGET_DIR_NAME:?TARGET_DIR_NAME not set}"
@@ -30,6 +32,6 @@ if [ -f "$START_SRC" ]; then
   cp "$START_SRC" "$INSTANCE_DIR/start.sh"
   echo "Copied start.sh from $START_SRC to $INSTANCE_DIR/start.sh"
 else
-  echo "Start script not found in source directory." >&2
+  error "Start script not found in source directory."
   exit 1
 fi

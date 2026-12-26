@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/common.sh
 source "$HERE/../lib/common.sh"
 
-usage_die() { echo "[mirror] ERROR: $* (see export.sh --help); nothing was done" >&2; exit 64; }
+usage_die() { error "[mirror] $* (see export.sh --help); nothing was done"; exit 64; }
 
 MODE=run
 while (($#)); do

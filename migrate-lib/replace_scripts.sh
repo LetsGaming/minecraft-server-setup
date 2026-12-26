@@ -89,7 +89,7 @@ fi
 # deleting first and copying after left an empty or partial scripts folder
 # whenever the copy failed (a full disk), with the server already stopped.
 STAGING_SCRIPTS_DIR="${TARGET_SCRIPTS_DIR%/}.migrate-staging.$$"
-log "Copying new per-instance scripts..."
+note "Copying new per-instance scripts..."
 $DRY_RUN || { rm -rf -- "$STAGING_SCRIPTS_DIR"; mkdir -p -- "$STAGING_SCRIPTS_DIR"; cp -a "$NEW_SCRIPTS_SOURCE/." "$STAGING_SCRIPTS_DIR/"; }
 
 # A checkout from the submodule days can still hold src/scripts/api-server/ or
@@ -104,7 +104,7 @@ for _legacy in "${LEGACY_COMPONENTS[@]}"; do
 done
 
 # Restore preserved files
-log "Restoring preserved files..."
+note "Restoring preserved files..."
 
 for pf in "${PRESERVED_FILES[@]}"; do
   [[ -f "$PRESERVE_DIR/$pf" ]] && {

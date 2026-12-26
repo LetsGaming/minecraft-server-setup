@@ -2,6 +2,8 @@
 
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/out.sh"
 # Get the absolute path of the directory where *this script* resides,
 # using a private name so we don't overwrite the caller's SCRIPT_DIR.
 _SC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -87,7 +89,7 @@ systemctl_cmd() {
   local output
 
   # A crash-looping server trips StartLimitBurst (see create_service.sh) and
-  # the unit lands in `failed` — systemd then refuses any further start until
+  # the unit lands in `failed`, and systemd then refuses any further start until
   # reset-failed clears it. Without this, restart/start from the dashboard
   # would keep failing even after the underlying cause (e.g. a bad mod) is
   # fixed, with no way to recover short of SSH. Best-effort and silent: a
@@ -105,7 +107,7 @@ systemctl_cmd() {
       echo "[SUDO ERROR] See docs/sudoers-setup.md for full instructions." >&2
       return 1
     fi
-    # Not a sudo error — propagate the original output and fail
+    # Not a sudo error: propagate the original output and fail
     echo "$output" >&2
     return 1
   fi
@@ -140,11 +142,11 @@ send_command() {
   if _use_rcon; then
     local response
     response=$(_rcon_send "$command" 2>&1) || {
-      echo "[WARN] RCON command failed, falling back to screen..."
+      warn "RCON command failed, falling back to screen..."
       if session_running; then
         _screen_send "$command"
       else
-        echo "Screen session '$INSTANCE_NAME' is not running either. Cannot send command."
+        error "Screen session '$INSTANCE_NAME' is not running either. Cannot send command."
         return 1
       fi
       return $?
@@ -155,7 +157,7 @@ send_command() {
     fi
   else
     if ! session_running; then
-      echo "Screen session '$INSTANCE_NAME' is not running. Cannot send command."
+      error "Screen session '$INSTANCE_NAME' is not running. Cannot send command."
       return 1
     fi
     _screen_send "$command"
@@ -176,7 +178,7 @@ send_command_strict() {
   if _use_rcon; then
     local response
     response=$(_rcon_send_timeout "$timeout_ms" "$command" 2>&1) || {
-      echo "[ERROR] RCON did not confirm: $command" >&2
+      error "RCON did not confirm: $command"
       return 1
     }
     if [[ -n "$response" ]]; then
@@ -186,7 +188,7 @@ send_command_strict() {
   fi
 
   if ! session_running; then
-    echo "Screen session '$INSTANCE_NAME' is not running. Cannot send command."
+    error "Screen session '$INSTANCE_NAME' is not running. Cannot send command."
     return 1
   fi
   _screen_send "$command"
@@ -202,7 +204,7 @@ send_message() {
 # announce <message>: a chat message that is allowed to fail. A server whose
 # console cannot be reached must still be stopped or restarted.
 announce() {
-  send_message "$1" || echo "[WARN] Could not send the chat message to the players; continuing." >&2
+  send_message "$1" || warn "Could not send the chat message to the players; continuing."
 }
 
 disable_auto_save() {
@@ -217,7 +219,7 @@ read_log() {
   if [ -f "$LOG_FILE" ]; then
     tail -n 10 "$LOG_FILE"
   else
-    echo "Log file not found: $LOG_FILE"
+    error "Log file not found: $LOG_FILE"
     return 1
   fi
 }
@@ -351,7 +353,7 @@ wait_for_save_completion() {
   fi
 
   if ! session_running; then
-    echo "Screen session '$INSTANCE_NAME' is not running. Cannot wait for save completion."
+    error "Screen session '$INSTANCE_NAME' is not running. Cannot wait for save completion."
     return 1
   fi
 
@@ -370,7 +372,7 @@ wait_for_save_completion() {
     sleep 1
   done
 
-  echo "[WARN] Save did not complete within ${timeout}s. Proceeding anyway."
+  warn "Save did not complete within ${timeout}s. Proceeding anyway."
   return 1
 }
 
@@ -383,7 +385,7 @@ save_and_wait() {
   # or modded world the flush takes longer than rcon.js's default timeout, so
   # it gets SAVE_TIMEOUT_SECONDS, and a timeout is a failed save.
   if ! send_command_strict "/save-all flush" "$((SAVE_TIMEOUT_SECONDS * 1000))"; then
-    echo "[ERROR] The server did not confirm the save." >&2
+    error "The server did not confirm the save."
     return 1
   fi
   wait_for_save_completion "$SAVE_TIMEOUT_SECONDS" "$offset"
@@ -420,7 +422,7 @@ wait_for_server_ready() {
     while true; do
       local elapsed=$(( $(date +%s) - start_time ))
       if (( elapsed >= timeout )); then
-        echo "[WARN] Server did not respond to RCON within ${timeout}s."
+        warn "Server did not respond to RCON within ${timeout}s."
         notify_error "server_start_failed" "Server $INSTANCE_NAME did not start within ${timeout}s."
         return 1
       fi
@@ -457,7 +459,7 @@ wait_for_server_ready() {
       notify_success "server_start" "Server $INSTANCE_NAME is now online."
       return 0
     else
-      echo "[WARN] Server did not report ready within ${timeout}s."
+      warn "Server did not report ready within ${timeout}s."
       notify_error "server_start_failed" "Server $INSTANCE_NAME did not start within ${timeout}s."
       return 1
     fi

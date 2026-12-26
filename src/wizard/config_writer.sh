@@ -4,6 +4,8 @@
 # Expects manifest.sh to be sourced and SCRIPT_DIR to point at the repo root.
 # Secrets never travel on a command line: jq reads them from a 0600 file or from $ENV.
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common/out.sh"
 _CW_PSEUDO_IDS=" server_kind memory backups optional_mods curseforge_key curseforge_pack "
 
 # Prints the json_path<TAB>type pairs of the manifest, one per line.
@@ -150,7 +152,7 @@ config_write() { # out_path
         _cw_cleanup_temps
         _cw_guard_end
         umask "$old_umask"
-        echo "Could not generate an API key." >&2
+        error "Could not generate an API key."
         return 1
       fi
       _cw_emit API_SERVER.API_KEY string "$value"
@@ -174,7 +176,7 @@ config_write() { # out_path
   if [ "$rc" -eq 0 ]; then
     mv "$_CW_TMP" "$out" || rc=1
   fi
-  [ "$rc" -eq 0 ] || { _cw_cleanup_temps; echo "Could not write $out" >&2; }
+  [ "$rc" -eq 0 ] || { _cw_cleanup_temps; error "Could not write $out"; }
   _CW_TMP=""
   _cw_guard_end
   umask "$old_umask"
@@ -196,7 +198,7 @@ config_write_curseforge() { # out_path
   if [ "$rc" -eq 0 ]; then
     mv "$_CW_TMP" "$out" || rc=1
   fi
-  [ "$rc" -eq 0 ] || { _cw_cleanup_temps; echo "Could not write $out" >&2; }
+  [ "$rc" -eq 0 ] || { _cw_cleanup_temps; error "Could not write $out"; }
   _CW_TMP=""
   _cw_guard_end
   umask "$old_umask"

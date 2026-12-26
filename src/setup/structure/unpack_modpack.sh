@@ -6,6 +6,8 @@ set -e
 # system `unzip` (installed by download_packages.sh), which lets us drop the
 # `unzipper` npm dependency entirely.
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 : "${SCRIPT_DIR:?SCRIPT_DIR not set}"
 : "${MAIN_DIR:?MAIN_DIR not set}"
 : "${TARGET_DIR_NAME:?TARGET_DIR_NAME not set}"
@@ -19,7 +21,7 @@ INSTANCE_DIR="$MAIN_DIR/$TARGET_DIR_NAME/instances/$INSTANCE_NAME"
 MODS_DIR="$INSTANCE_DIR/mods"
 
 if [ ! -f "$MODPACK_SOURCE" ]; then
-  echo "Modpack archive $MODPACK_SOURCE not found." >&2
+  error "Modpack archive $MODPACK_SOURCE not found."
   exit 1
 fi
 
@@ -54,5 +56,5 @@ if [ -d "$MODS_SOURCE" ]; then
   done
   shopt -u dotglob nullglob
 else
-  echo "Mods directory $MODS_SOURCE not found." >&2
+  error "Mods directory $MODS_SOURCE not found."
 fi

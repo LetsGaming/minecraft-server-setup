@@ -1,4 +1,5 @@
 const fs = require("fs");
+const output = require("../../scripts/update/lib/out");
 const path = require("path");
 const axios = require("axios");
 const { fetchManifest, REQUEST_TIMEOUT_MS } = require("./download_utils");
@@ -170,7 +171,7 @@ async function main(argv) {
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((err) => {
-    console.error(`resolve_default_version: ${err.message}`);
+    output.error(`resolve_default_version: ${err.message}`);
     process.exitCode = 1;
   });
 }

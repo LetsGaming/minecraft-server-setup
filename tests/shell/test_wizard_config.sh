@@ -406,6 +406,8 @@ test_output_passes_load_variables() {
   setup
   mkdir -p "$T/src/setup/common"
   cp "$REPO/src/setup/common/loadVariables.js" "$T/src/setup/common/"
+  mkdir -p "$T/src/scripts/update/lib"
+  cp "$REPO/src/scripts/update/lib/out.js" "$T/src/scripts/update/lib/"
   write "$T/variables.json" INSTANCE_NAME=alpha API_SERVER.ENABLED=true server_kind=fabric memory=4G JAVA.SERVER.MAX_PLAYERS=12
   local loader="$T/src/setup/common/loadVariables.js" out rc=0
   command -v cygpath > /dev/null 2>&1 && loader="$(cygpath -m "$loader")"

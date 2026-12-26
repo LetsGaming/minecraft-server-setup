@@ -9,6 +9,7 @@
 // Exit: 0 written, 1 invalid input or unreadable file.
 
 const fs = require("fs");
+const output = require("../../scripts/update/lib/out");
 
 const HOST_RE = /^[A-Za-z0-9._:-]+$/;
 const SEED_RE = /^-?[0-9]+$/;
@@ -47,7 +48,7 @@ if (require.main === module) {
     if (rest[i] === "--remote") opts.remote = rest[i + 1];
     else if (rest[i] === "--seed") opts.seed = rest[i + 1];
     else {
-      console.error(`unknown argument: ${rest[i]}`);
+      output.error(`unknown argument: ${rest[i]}`);
       process.exit(1);
     }
   }
@@ -58,7 +59,7 @@ if (require.main === module) {
   try {
     applyMirrorFlags(file, opts);
   } catch (err) {
-    console.error(`Could not apply the mirror options: ${err.message}`);
+    output.error(`Could not apply the mirror options: ${err.message}`);
     process.exit(1);
   }
 }

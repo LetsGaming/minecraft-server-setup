@@ -2,12 +2,14 @@
 
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/out.sh"
 _LV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 VARS_FILE="$_LV_DIR/variables.txt"
 
 if [ ! -f "$VARS_FILE" ]; then
-    echo "Error: variables.txt not found in $_LV_DIR"
+    error "variables.txt not found in $_LV_DIR"
     exit 1
 fi
 
@@ -30,7 +32,7 @@ REQUIRED_VARS=(
 
 for var in "${REQUIRED_VARS[@]}"; do
     if [ -z "${!var:-}" ]; then
-        echo "Error: $var is not set in variables.txt"
+        error "$var is not set in variables.txt"
         exit 1
     fi
 done

@@ -147,7 +147,7 @@ test_preflight_reports_each_required_tool() {
   out="$( ( source "$REPO/src/common/setup.sh"; run_preflight_check ) 2>&1 < /dev/null || true )"
   local tool
   for tool in screen rsync zstd tar curl jq unzip cron setfacl; do
-    if [[ "$out" == *"✓ $tool"* || "$out" == *"✗ $tool not found"* ]]; then
+    if [[ "$out" == *"[OK] $tool"* || "$out" == *"[ERROR] $tool not found"* ]]; then
       _ok "--check looks at $tool"
     else
       _bad "--check looks at $tool" "no result line for $tool"
@@ -161,7 +161,7 @@ test_preflight_finds_tools_that_only_live_in_the_sbin_directories() {
   mkdir -p "$sbin"
   { echo '#!/bin/sh'; echo 'exit 0'; } > "$sbin/cron"; chmod +x "$sbin/cron"
   out="$( ( export PREFLIGHT_EXTRA_PATH="$sbin"; source "$REPO/src/common/setup.sh"; run_preflight_check ) 2>&1 < /dev/null || true )"
-  assert_contains "$out" "✓ cron" "a tool outside PATH but in the sbin directories counts as present"
+  assert_contains "$out" "[OK] cron" "a tool outside PATH but in the sbin directories counts as present"
 }
 
 # maybe_start_server in a dry run, so a start would show as the command it runs.

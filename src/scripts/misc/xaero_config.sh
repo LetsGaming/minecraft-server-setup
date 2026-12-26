@@ -10,6 +10,8 @@
 
 set -u
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../common/out.sh"
 # path (under the server dir) | key | value | mods that make the key apply
 KEYS=(
   "config/xaero/lib/common.cfg|everyone_tracks_everyone|true|minimap worldmap"
@@ -118,7 +120,7 @@ cmd_apply() {
     IFS='|' read -r rel key value jars <<< "$entry"
     applies "$dir" "$jars" || continue
     if ! apply_key "$dir/$rel" "$key" "$value"; then
-      echo "Could not patch $rel ($key)" >&2
+      error "Could not patch $rel ($key)"
       rc=1
     fi
   done

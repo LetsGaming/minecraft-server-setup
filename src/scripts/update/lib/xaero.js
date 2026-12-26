@@ -4,6 +4,7 @@
 // Best effort: a failure is written to stderr and never reaches the caller.
 
 const fs = require("fs");
+const output = require("./out");
 const path = require("path");
 const { execFile } = require("child_process");
 
@@ -22,7 +23,7 @@ function applyXaeroConfig(variablesPath, serverPath) {
   const scriptsDir = path.dirname(path.dirname(variablesPath));
   const script = path.join(scriptsDir, "misc", "xaero_config.sh");
   const warn = (reason) =>
-    process.stderr.write(`Could not apply the Xaero config: ${reason}\n`);
+    output.warnAlways(`Could not apply the Xaero config: ${reason}`);
 
   if (!fs.existsSync(script)) {
     warn(`${script} is not installed (run migrate.sh)`);

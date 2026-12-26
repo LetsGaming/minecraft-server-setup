@@ -52,7 +52,7 @@ const SETUP = path.join(__dirname, "..", "..", "src", "setup");
 function runSetServerProperties(serverVars, existingProps) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "serverprops-"));
   try {
-    for (const rel of ["common/loadVariables.js", "common/properties.js", "variables/set_server_properties.js"]) {
+    for (const rel of ["common/loadVariables.js", "common/properties.js", "variables/set_server_properties.js", "../scripts/update/lib/out.js"]) {
       const dest = path.join(root, "src", "setup", rel);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.copyFileSync(path.join(SETUP, rel), dest);

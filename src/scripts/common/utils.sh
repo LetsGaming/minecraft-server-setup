@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/out.sh"
 # Ensure script is sourced from other scripts
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     echo "This file is meant to be sourced, not executed directly."
@@ -174,7 +176,7 @@ log() {
     shift
     local msg
     msg="$(date +'%F %T') [$level] $*"
-    echo "$msg"
+    out_line "$level" "$msg"
     echo "$msg" >> "$log_file_path"
 }
 

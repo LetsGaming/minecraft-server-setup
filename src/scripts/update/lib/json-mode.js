@@ -14,6 +14,8 @@
  *                      download progress line)
  * @returns {{ enabled: boolean, emit(obj: object): void, lastError(): string|null }}
  */
+const { untagged } = require("./out");
+
 function createJsonMode(
   enabled,
   { captureErrors = false, silenceWarn = false, silenceStdoutWrite = false } = {},
@@ -27,7 +29,7 @@ function createJsonMode(
     if (silenceWarn) console.warn = () => {};
     console.error = captureErrors
       ? (...args) => {
-          lastError = args.map(String).join(" ");
+          lastError = untagged(args.map(String).join(" "));
         }
       : () => {};
     if (silenceStdoutWrite) process.stdout.write = () => true;

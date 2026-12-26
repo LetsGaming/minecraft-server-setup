@@ -1,4 +1,5 @@
 const path = require("path");
+const output = require("../../scripts/update/lib/out");
 const fs = require("fs");
 
 const VALID_DIFFICULTIES = ["peaceful", "easy", "normal", "hard"];
@@ -168,11 +169,10 @@ function loadVariables() {
     }
     for (const event of notif.WEBHOOK_EVENTS || []) {
       if (!KNOWN_WEBHOOK_EVENTS.includes(event)) {
-        process.stderr.write(
-          `[WARN] NOTIFICATIONS.WEBHOOK_EVENTS lists "${event}", which no script sends.
+        output.warn(
+          `NOTIFICATIONS.WEBHOOK_EVENTS lists "${event}", which no script sends.
 ` +
-          `       Known events: ${KNOWN_WEBHOOK_EVENTS.join(", ")}.
-`
+          `       Known events: ${KNOWN_WEBHOOK_EVENTS.join(", ")}.`
         );
       }
     }
@@ -332,10 +332,10 @@ function loadVariables() {
                           : Math.floor(maxMemVal / 1024);
 
         if (maxMemMb > availableMb) {
-          process.stderr.write(
-            `[WARN] JAVA.JAVA_ARGS_CONFIG.maxMemory (${javaArgsConfig.maxMemory}) exceeds ` +
+          output.warn(
+            `JAVA.JAVA_ARGS_CONFIG.maxMemory (${javaArgsConfig.maxMemory}) exceeds ` +
             `available system memory (${availableMb} MB free). ` +
-            "The JVM will likely fail to start. Lower maxMemory in variables.json.\n"
+            "The JVM will likely fail to start. Lower maxMemory in variables.json."
           );
         }
       }

@@ -12,6 +12,8 @@
 #   running              exit 0 when the server is up, 1 when down, 2 unknown
 set -uo pipefail
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/out.sh"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/server_control.sh"
 source "$SCRIPT_DIR/archive_restore.sh"
@@ -30,19 +32,19 @@ shift || true
 
 case "$cmd" in
   announce)
-    send_message "${1:-}" 2> /dev/null || true
+    send_message "${1:-}" || true
     ;;
   stop)
     if server_is_running; then
-      save_and_wait || echo "[WARN] Save did not confirm; stopping anyway." >&2
+      save_and_wait || warn "Save did not confirm; stopping anyway."
     fi
-    systemctl_cmd stop || { echo "[ERROR] Could not stop $INSTANCE_NAME.service." >&2; exit 1; }
+    systemctl_cmd stop || { error "Could not stop $INSTANCE_NAME.service."; exit 1; }
     wait_until_down
     require_server_stopped || exit 1
     wait_for_notifications
     ;;
   halt)
-    systemctl_cmd stop || { echo "[ERROR] Could not stop $INSTANCE_NAME.service." >&2; exit 1; }
+    systemctl_cmd stop || { error "Could not stop $INSTANCE_NAME.service."; exit 1; }
     wait_until_down
     require_server_stopped || exit 1
     ;;

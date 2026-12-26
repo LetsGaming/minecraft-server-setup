@@ -29,6 +29,7 @@
  */
 
 const fs = require("fs");
+const output = require("../../scripts/update/lib/out");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
@@ -153,7 +154,7 @@ function replaceContents(dir, fresh) {
  * Install the pinned release into `dir`. Resolves to { state, installed, pinned }
  * as found before installing, plus `changed`.
  */
-async function install({ dir, pin = readPin(), tarball = "", verify = true, force = false, dryRun = false, log = console.log }) {
+async function install({ dir, pin = readPin(), tarball = "", verify = true, force = false, dryRun = false, log = output.info }) {
   const before = inspect(dir, pin);
   if (before.state === "current" && !force) {
     log(`[api-server] ${dir} already runs release ${pin.version}.`);
@@ -242,7 +243,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((err) => {
-    console.error(`[api-server] ${err.message}`);
+    output.error(`[api-server] ${err.message}`);
     process.exit(1);
   });
 }

@@ -7,6 +7,8 @@ set -e
 # set_common_variables.js generated and copy_scripts.sh deployed, so no JSON
 # parsing is needed here. Idempotent; the cron fallback uses `crontab -` (stdin).
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 : "${MAIN_DIR:?MAIN_DIR not set}"
 : "${TARGET_DIR_NAME:?TARGET_DIR_NAME not set}"
 : "${INSTANCE_NAME:?INSTANCE_NAME not set}"
@@ -18,7 +20,7 @@ SCRIPTS_DIR="$MAIN_DIR/$TARGET_DIR_NAME/scripts/$INSTANCE_NAME"
 VARS_FILE="$SCRIPTS_DIR/common/variables.txt"
 
 if [ ! -f "$VARS_FILE" ]; then
-  echo "Variables file not found ($VARS_FILE); cannot determine restart schedule." >&2
+  error "Variables file not found ($VARS_FILE); cannot determine restart schedule."
   echo "Skipping scheduled-restart cronjob." >&2
   exit 0
 fi

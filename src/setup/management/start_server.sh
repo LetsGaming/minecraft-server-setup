@@ -10,6 +10,8 @@ set -e
 # Arguments go straight to `screen`, never through an interpolated shell
 # string, so INSTANCE_NAME / paths cannot break out into the shell.
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 : "${MAIN_DIR:?MAIN_DIR not set}"
 : "${TARGET_DIR_NAME:?TARGET_DIR_NAME not set}"
 : "${INSTANCE_NAME:?INSTANCE_NAME not set}"
@@ -24,11 +26,11 @@ session_alive() {
 
 if [ "${NO_SERVICE:-false}" != "true" ]; then
   if [ ! -f "$MANAGEMENT_START" ]; then
-    echo "start.sh script not found at $MANAGEMENT_START" >&2
+    error "start.sh script not found at $MANAGEMENT_START"
     exit 1
   fi
   if ! bash "$MANAGEMENT_START"; then
-    echo "The server did not start: $MANAGEMENT_START failed (see above)." >&2
+    error "The server did not start: $MANAGEMENT_START failed (see above)."
     exit 1
   fi
   echo "Server started through its systemd service."
@@ -36,7 +38,7 @@ if [ "${NO_SERVICE:-false}" != "true" ]; then
 fi
 
 if [ ! -f "$INSTANCE_START" ]; then
-  echo "start.sh script not found at $INSTANCE_START" >&2
+  error "start.sh script not found at $INSTANCE_START"
   exit 1
 fi
 

@@ -1,4 +1,5 @@
 const fs = require("fs");
+const output = require("./lib/out");
 const path = require("path");
 const axios = require("axios");
 // S-015: a half-open connection must not hang this script forever, least of
@@ -37,7 +38,7 @@ let downloadedVersions;
 try {
   downloadedVersions = readManifest(downloadedVersionsPath);
 } catch (err) {
-  console.error(err.message);
+  output.error(err.message);
   process.exit(1);
 }
 
@@ -49,7 +50,7 @@ const mods = downloadedVersions.mods || {};
 // A vanilla server records no mod loader and has no mods, so there is nothing
 // to check and the server update goes on.
 if (!mcVersion || (!modLoader && Object.keys(mods).length > 0)) {
-  console.error(
+  output.error(
     "Minecraft version or mod loader missing in downloaded_versions.json",
   );
   process.exit(1);
@@ -178,7 +179,7 @@ async function checkModUpdate(slug, currentVersionId) {
     const raw = err.response?.data || err.message;
     const errMsg = typeof raw === "string" ? raw : JSON.stringify(raw).slice(0, 300);
     if (!useJsonOutput) {
-      console.error(`Failed to check update for mod '${slug}':`, errMsg);
+      output.error(`Failed to check update for mod '${slug}':`, errMsg);
     }
     return {
       slug,

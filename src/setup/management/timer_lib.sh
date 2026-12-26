@@ -46,7 +46,7 @@ _timer_sudo() {
 timer_quote() {
   local s="$1"
   if [[ "$s" == *$'\n'* ]]; then
-    echo "A newline cannot go into a systemd unit: $s" >&2
+    echo "[ERROR] A newline cannot go into a systemd unit: $s" >&2
     return 1
   fi
   s="${s//\\/\\\\}"
@@ -175,7 +175,7 @@ timer_install() {
     _timer_sudo systemctl daemon-reload || return 1
   fi
   _timer_sudo systemctl enable --now "$name.timer" > /dev/null 2>&1 || {
-    echo "Could not enable $name.timer" >&2
+    echo "[ERROR] Could not enable $name.timer" >&2
     return 1
   }
   echo "Timer $name.timer is enabled ($calendar)."

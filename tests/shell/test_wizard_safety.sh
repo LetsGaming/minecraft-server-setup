@@ -108,7 +108,7 @@ test_low_ram_raises_warning_but_returns_value() {
   assert_eq "1024" "$CHOSEN_HEAP_MB" "value still chosen"
   assert_eq "1" "$(corrections_count)" "one warning"
   local out; out="$(corrections_render)"
-  assert_contains "$out" "WARNING" "warning severity"
+  assert_contains "$out" "[WARN]" "warning severity"
   assert_contains "$out" "slow or fail" "explains the risk"
   assert_contains "$out" "1400 MB" "shows available MB"
 }
@@ -145,7 +145,7 @@ test_port_busy_picks_next_and_warns_with_port_number() {
   assert_eq "25577" "$CHOSEN_RCON_PORT" "next rcon port"
   assert_eq "2" "$(corrections_count)" "two warnings"
   local out; out="$(corrections_render)"
-  assert_contains "$out" "WARNING" "warning severity"
+  assert_contains "$out" "[WARN]" "warning severity"
   assert_contains "$out" "25566" "server port number"
   assert_contains "$out" "forward on the router" "router hint"
   assert_contains "$out" "25577" "rcon port number"

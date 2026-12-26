@@ -115,7 +115,7 @@ module.exports = { chooseVersion, jarsFor, parseArgs };
 
 if (require.main === module) {
   main().catch((err) => {
-    console.error(`prepare_mods: ${err.message}`);
+    console.error(`[ERROR] prepare_mods: ${err.message}`);
     process.exit(1);
   });
 }

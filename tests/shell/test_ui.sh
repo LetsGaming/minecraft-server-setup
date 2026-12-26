@@ -11,7 +11,7 @@ ESC=$'\033'
 
 test_notice_has_prefix_without_color() {
   local out
-  out="$(NO_COLOR=1 ui_notice adjusted "Port changed")"
+  out="$(NO_COLOR=1 ui_notice adjusted "Port changed" 2>&1)"
   assert_contains "$out" "ADJUSTED:" "adjusted prefix present"
   assert_contains "$out" "Port changed" "message present"
   assert_not_contains "$out" "$ESC" "no escape codes"
@@ -19,14 +19,14 @@ test_notice_has_prefix_without_color() {
 
 test_notice_prefixes_per_severity() {
   local out
-  out="$(NO_COLOR=1 ui_notice warning "w")"; assert_contains "$out" "WARNING:" "warning"
-  out="$(NO_COLOR=1 ui_notice error "e")"; assert_contains "$out" "ERROR:" "error"
+  out="$(NO_COLOR=1 ui_notice warning "w" 2>&1)"; assert_eq "[WARN] w" "$out" "warning"
+  out="$(NO_COLOR=1 ui_notice error "e" 2>&1)"; assert_eq "[ERROR] e" "$out" "error"
   out="$(NO_COLOR=1 ui_notice info "i")"; assert_contains "$out" "i" "info message"
 }
 
 test_notice_uses_color_on_tty() {
   local out
-  out="$(unset NO_COLOR; MC_SETUP_FORCE_TTY=1 TERM=xterm ui_notice adjusted "Port changed")"
+  out="$(unset NO_COLOR; MC_SETUP_FORCE_TTY=1 TERM=xterm ui_notice adjusted "Port changed" 2>&1)"
   assert_contains "$out" "${ESC}[" "colour escape present"
   assert_contains "$out" "ADJUSTED:" "prefix still present"
 }
@@ -54,7 +54,7 @@ test_corrections_collect_and_render() {
   assert_contains "$out" "8G" "asked value"
   assert_contains "$out" "4G" "chosen value"
   assert_contains "$out" "ADJUSTED:" "adjusted prefix"
-  assert_contains "$out" "WARNING:" "warning prefix"
+  assert_contains "$out" "[WARN] Port" "warning prefix"
   assert_not_contains "$out" "$ESC" "no colour"
 }
 

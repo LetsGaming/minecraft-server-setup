@@ -20,6 +20,7 @@
 // its jar wherever it currently sits, not just in mods/.
 
 const fs = require("fs");
+const output = require("./lib/out");
 const path = require("path");
 // Serialized with other mod changes and with restore, rollback and upgrade
 // (S-024): re-runs this script under the instance's operation lock.
@@ -53,7 +54,7 @@ function fail(code, message) {
   if (JSON_MODE) {
     emitJson({ ok: false, error: message, code });
   } else {
-    console.error(message);
+    output.error(message);
   }
   process.exit(1);
 }
@@ -121,7 +122,7 @@ function main() {
         console.log(`Removed jar: ${path.basename(jarPath)}`);
       }
     } catch (err) {
-      console.error(`Failed to remove ${jarPath}: ${err.message}`);
+      output.error(`Failed to remove ${jarPath}: ${err.message}`);
       failures.push(`${path.basename(jarPath)} (${err.message})`);
     }
   }

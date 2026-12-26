@@ -22,6 +22,8 @@
 
 set -euo pipefail
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 SU_USER="mcapi"
 SU_SCRIPTS_DIR=""
 SU_DRY_RUN=false
@@ -44,8 +46,9 @@ su_usage() {
   sed -n '2,/^# Exit:/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
-su_say() { echo "[service-user] $*"; }
-su_die() { echo "[service-user] $*" >&2; exit "${2:-1}"; }
+su_say() { info "[service-user] $*"; }
+su_warn() { warn "[service-user] $*"; }
+su_die() { error "[service-user] $1"; exit "${2:-1}"; }
 
 # Every change goes through here, so a dry run prints exactly what would happen.
 su_run() {
@@ -88,7 +91,7 @@ su_grant() {
   local target="$1"
   shift
   su_run_owner "$@" && return 0
-  su_say "Could not set access on $target. Check that everything in it belongs to $SU_OWNER, then run this again."
+  su_warn "Could not set access on $target. Check that everything in it belongs to $SU_OWNER, then run this again."
   SU_REFUSED=$((SU_REFUSED + 1))
 }
 
@@ -209,7 +212,7 @@ su_acl() {
   [[ "$mode" == rw ]] && perm="rwX"
   [[ -e "$target" || -L "$target" ]] || return 0
   if ! su_contained "$root" "$target"; then
-    su_say "Refusing $target: it is a symlink or leads outside $root."
+    su_warn "Refusing $target: it is a symlink or leads outside $root."
     SU_REFUSED=$((SU_REFUSED + 1))
     return 0
   fi
@@ -239,7 +242,7 @@ su_traverse() {
     owner="$(stat -c %U -- "$dir")"
     mode="$(stat -c %a -- "$dir")"
     if [[ -L "$dir" ]]; then
-      su_say "Refusing $dir: it became a link while this script ran."
+      su_warn "Refusing $dir: it became a link while this script ran."
       SU_REFUSED=$((SU_REFUSED + 1))
       return 0
     fi
@@ -251,7 +254,7 @@ su_traverse() {
     elif [[ "$trusted" == true ]]; then
       su_run setfacl -P -m "u:$SU_USER:x" "$dir"
     else
-      su_say "Refusing $dir: it is closed to others and belongs to $owner, inside a tree others can change. Give $SU_USER access to it by hand if it is meant to be there."
+      su_warn "Refusing $dir: it is closed to others and belongs to $owner, inside a tree others can change. Give $SU_USER access to it by hand if it is meant to be there."
       SU_REFUSED=$((SU_REFUSED + 1))
       return 0
     fi
@@ -290,7 +293,7 @@ su_apply_acls() {
   if su_valid_level "$SU_LEVEL"; then
     su_acl rw yes "$server_dir/$SU_LEVEL/stats" "$server_dir"
   else
-    su_say "Not granting write on the stats folder: level-name '$SU_LEVEL' is not a plain folder name."
+    su_warn "Not granting write on the stats folder: level-name '$SU_LEVEL' is not a plain folder name."
   fi
   # The wrapper's own config holds its API key; a later chmod 600 would zero the ACL mask.
   su_acl r no "$api_dir/api-server-config.json" "$api_dir"
@@ -325,7 +328,7 @@ su_patch_unit() {
   cp -p "$unit" "$unit.pre-service-user"
   cat "$tmp" > "$unit"
   rm -f "$tmp"
-  systemctl daemon-reload || su_say "daemon-reload failed; run it by hand."
+  systemctl daemon-reload || su_warn "daemon-reload failed; run it by hand."
 }
 
 su_install_sudoers() {

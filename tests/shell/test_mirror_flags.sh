@@ -21,7 +21,7 @@ parse() { # args...
     source "$REPO/src/common/args.sh"
     declare -A ARG_OPTS=(["--mirror-target"]="MIRROR_TARGET=false|t" ["--y"]="ACCEPT_ALL=false|y")
     ARG_VALUE_OPTS=(["--mirror-remote"]="MIRROR_REMOTE|r" ["--mirror-seed"]="MIRROR_SEED|s")
-    parse_args "$@"
+    parse_args "$@" 2>&1
     echo "T=$MIRROR_TARGET R=$MIRROR_REMOTE S=$MIRROR_SEED"
   )"
   RC=$?
@@ -113,6 +113,8 @@ test_apply_writes_the_target_block_and_seed() {
   setup || return 0
   mkdir -p "$T/src/src/setup/management"
   cp "$REPO/src/setup/management/apply_mirror_flags.js" "$T/src/src/setup/management/"
+  mkdir -p "$T/src/src/scripts/update/lib"
+  cp "$REPO/src/scripts/update/lib/out.js" "$T/src/src/scripts/update/lib/"
   echo '{"JAVA":{"SERVER":{"SEED":""}}}' > "$T/src/variables.json"
   MIRROR_TARGET=true MIRROR_REMOTE=h.lan MIRROR_SEED=77 DRY_RUN=false apply default
   assert_rc 0 "$RC" "applied"
@@ -123,6 +125,8 @@ test_apply_leaves_a_power_route_file_alone_without_flags_and_honours_dry_run() {
   setup || return 0
   mkdir -p "$T/src/src/setup/management"
   cp "$REPO/src/setup/management/apply_mirror_flags.js" "$T/src/src/setup/management/"
+  mkdir -p "$T/src/src/scripts/update/lib"
+  cp "$REPO/src/scripts/update/lib/out.js" "$T/src/src/scripts/update/lib/"
   echo '{"X":1}' > "$T/src/variables.json"
   MIRROR_TARGET=true MIRROR_REMOTE="" MIRROR_SEED="" DRY_RUN=false apply power
   assert_eq '{"X":1}' "$(tr -d '\n' < "$T/src/variables.json")" "untouched on the power route"

@@ -179,7 +179,7 @@ post_mod() { # stub_exit_code  (jars via env XJAR=1)
     SCRIPT_DIR="$sd" MAIN_DIR="$T/main" TARGET_DIR_NAME=target INSTANCE_NAME=inst DRY_RUN=false
     run_post_mod_config
     echo "rc=$?"
-  )
+  ) 2>&1
 }
 
 test_post_mod_config_runs_script_only_with_xaero_jar() {

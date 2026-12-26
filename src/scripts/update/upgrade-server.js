@@ -43,6 +43,7 @@
  */
 
 const fs = require("fs");
+const output = require("./lib/out");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { parseArgs, exitOnHelp } = require("./lib/args");
@@ -592,7 +593,7 @@ async function main() {
   // S-022: a version like "--version=--yes" was read as a flag downstream and
   // upgraded to the latest release instead of the one asked for.
   if (version !== null && !VERSION_RE.test(version)) {
-    console.error(`Not a Minecraft version: ${JSON.stringify(version)}`);
+    output.error(`Not a Minecraft version: ${JSON.stringify(version)}`);
     process.exit(2);
   }
   if (!version && !(pruneOnly && prunePlan)) {
@@ -600,7 +601,7 @@ async function main() {
     process.exit(64);
   }
   if (prunePlan && !/^[a-f0-9]{16}$/.test(prunePlan)) {
-    console.error("--prune-plan must be a plan id.");
+    output.error("--prune-plan must be a plan id.");
     process.exit(64);
   }
   const scriptsDir = path.resolve(__dirname, "..");

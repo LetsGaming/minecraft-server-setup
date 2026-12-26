@@ -15,6 +15,7 @@
  */
 
 const path = require("path");
+const output = require("../../scripts/update/lib/out");
 const fs = require("fs");
 const { execSync, execFileSync } = require("child_process");
 const { writeRootFile } = require("../common/writeRootFile");
@@ -42,7 +43,7 @@ const currentUser = process.env.USER;
 // it the wrapper runs as the setup user, as before.
 const serviceUser = apiServer.SERVICE_USER || "";
 if (serviceUser && !/^[a-z_][a-z0-9_-]{0,31}$/.test(serviceUser)) {
-  console.error(`[api-server] API_SERVER.SERVICE_USER "${serviceUser}" is not a valid user name.`);
+  output.error(`[api-server] API_SERVER.SERVICE_USER "${serviceUser}" is not a valid user name.`);
   process.exit(1);
 }
 const runAs = serviceUser || currentUser;
@@ -62,14 +63,14 @@ if (!fs.existsSync(API_SERVER_ENTRY)) {
   try {
     execFileSync(process.execPath, [INSTALLER, "--dir", API_SERVER_DIR], { stdio: "inherit" });
   } catch {
-    console.error("[api-server] Installing the wrapper failed (see above).");
+    output.error("[api-server] Installing the wrapper failed (see above).");
     process.exit(1);
   }
 } else {
   const { readPin, inspect } = require("./install_api_server");
   const { state, installed, pinned } = inspect(API_SERVER_DIR, readPin());
   if (state !== "current") {
-    console.log(
+    output.info(
       `[api-server] The installed wrapper (${installed || "unknown version"}) is not the pinned release ${pinned}; ` +
         "migrate.sh upgrades it.",
     );
@@ -78,7 +79,7 @@ if (!fs.existsSync(API_SERVER_ENTRY)) {
 
 {
   const warning = require("../common/nodeEngine").engineWarning(path.join(API_SERVER_DIR, "package.json"));
-  if (warning) console.warn(`[api-server] WARNING: ${warning}`);
+  if (warning) output.warn(`[api-server] ${warning}`);
 }
 
 // ── Read instance paths from the deployed variables.txt ──────────────────
@@ -91,7 +92,7 @@ function parseVarsFile(filePath) {
 }
 
 if (!fs.existsSync(VARS_FILE)) {
-  console.error(`[api-server] variables.txt not found at ${VARS_FILE}`);
+  output.error(`[api-server] variables.txt not found at ${VARS_FILE}`);
   console.error(
     "  Run the full setup first so that variables.txt is generated.",
   );
@@ -103,7 +104,7 @@ const serverPath = deployedVars["SERVER_PATH"] || "";
 const linuxUser = deployedVars["USER"] || "minecraft";
 
 if (!serverPath) {
-  console.error("[api-server] SERVER_PATH is not set in variables.txt");
+  output.error("[api-server] SERVER_PATH is not set in variables.txt");
   process.exit(1);
 }
 
@@ -122,7 +123,7 @@ if (fs.existsSync(API_SERVER_CONFIG)) {
     // overwritten when a second instance is added.
     config = { ...existing, instances: existing.instances || {} };
   } catch (err) {
-    console.warn(
+    output.warn(
       `[api-server] Could not parse existing config — overwriting: ${err.message}`,
     );
   }
@@ -150,12 +151,12 @@ if (serviceUser) {
   try {
     execSync(`setfacl -m u:${serviceUser}:r ${JSON.stringify(API_SERVER_CONFIG)}`);
   } catch (err) {
-    console.error(`[api-server] Could not let ${serviceUser} read the config (${err.message}). Run service_user.sh first.`);
+    output.error(`[api-server] Could not let ${serviceUser} read the config (${err.message}). Run service_user.sh first.`);
     process.exit(1);
   }
 }
-console.log(`[api-server] Config updated: ${API_SERVER_CONFIG}`);
-console.log(
+output.info(`[api-server] Config updated: ${API_SERVER_CONFIG}`);
+output.info(
   `[api-server] Instances: [${Object.keys(config.instances).join(", ")}]`,
 );
 
@@ -209,28 +210,28 @@ WantedBy=multi-user.target
     execSync("sudo systemctl daemon-reload");
     execSync(`sudo systemctl enable ${serviceName}`);
     if (serviceUser) {
-      console.log(`[api-server] Service created: ${serviceName} (started after ${serviceUser} has its grants)`);
+      output.info(`[api-server] Service created: ${serviceName} (started after ${serviceUser} has its grants)`);
     } else {
       execSync(`sudo systemctl start ${serviceName}`);
-      console.log(`[api-server] Service created and started: ${serviceName}`);
+      output.info(`[api-server] Service created and started: ${serviceName}`);
     }
   } catch (err) {
-    console.error(`[api-server] Failed to create service: ${err.message}`);
+    output.error(`[api-server] Failed to create service: ${err.message}`);
     process.exit(1);
   }
 } else {
   // Service already exists — just restart it to pick up the new instance
   try {
     if (serviceUser) {
-      console.log(`[api-server] Service exists: ${serviceName} (restarted after ${serviceUser} has its grants)`);
+      output.info(`[api-server] Service exists: ${serviceName} (restarted after ${serviceUser} has its grants)`);
     } else {
       execSync(`sudo systemctl restart ${serviceName}`);
-      console.log(`[api-server] Service restarted: ${serviceName}`);
+      output.info(`[api-server] Service restarted: ${serviceName}`);
     }
   } catch (err) {
-    console.error(`[api-server] Failed to restart service: ${err.message}`);
+    output.error(`[api-server] Failed to restart service: ${err.message}`);
     process.exit(1);
   }
 }
 
-console.log(`[api-server] Listening on port ${config.port}`);
+output.info(`[api-server] Listening on port ${config.port}`);

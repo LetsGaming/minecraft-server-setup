@@ -92,7 +92,7 @@ recover_from_timeout() {
   local state=0
   server_is_running || state=$?
   if [[ "$state" -ne 1 ]]; then
-    enable_auto_save 2>/dev/null && bk_log INFO "Sent save-on after the timeout" || bk_log WARN "Could not send save-on after the timeout; run /save-on manually"
+    enable_auto_save && bk_log INFO "Sent save-on after the timeout" || bk_log WARN "Could not send save-on after the timeout; run /save-on manually"
   fi
   notify_error "backup_failed" "The $kind backup timed out after ${BACKUP_TIMEOUT_MINUTES} minutes and was stopped. Auto-save was turned back on." || true
 }

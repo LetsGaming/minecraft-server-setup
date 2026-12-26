@@ -148,7 +148,7 @@ test_busy_port_and_low_ram_corrections_listed_on_summary() {
   assert_contains "$out" "Server port" "port correction listed"
   assert_contains "$out" "25566" "next free port named"
   assert_contains "$out" "Low memory" "low memory warning listed"
-  assert_contains "$out" "WARNING:" "prefix survives without colour"
+  assert_contains "$out" "[WARN]" "prefix survives without colour"
   assert_not_contains "$out" "RCON" "no jargon"
   out="$(drive default $'y\ny\n')"
   assert_eq '25566' "$(cfg .JAVA.SERVER.PORT)" "chosen port written"

@@ -257,6 +257,9 @@ test_the_configured_values_win_over_files_the_server_pack_ships() {
   local suite="$T/suite" instance="$R/instances/testinst"
   mkdir -p "$suite/src/setup/download/temp/mods"
   cp -r "$REPO/src/common" "$suite/src/common"
+  mkdir -p "$suite/src/scripts/update"
+  cp -r "$REPO/src/scripts/common" "$suite/src/scripts/common"
+  cp -r "$REPO/src/scripts/update/lib" "$suite/src/scripts/update/lib"
   cp -r "$REPO/src/setup/common" "$REPO/src/setup/structure" "$REPO/src/setup/variables" "$suite/src/setup/"
   node -e '
     const v = require(process.argv[1]);

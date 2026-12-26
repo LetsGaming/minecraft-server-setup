@@ -21,20 +21,24 @@ pause() {
   read -n 1 -s -r -p "Press any key to continue"
 }
 
+# This file is copied into the instance folder alone, so it keeps the format
+# of out.sh by hand.
+error() { echo "[ERROR] $*" >&2; }
+
 exitServer() {
   local message="$1"
-  echo "$message"
+  error "$message"
   pause
   exit 1
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ ! -s "$SCRIPT_DIR/variables.txt" ]]; then
-  exitServer "ERROR! variables.txt not present. Without it the server can not be installed, configured or started."
+  exitServer "variables.txt not present. Without it the server can not be installed, configured or started."
 fi
 
 # shellcheck source=/dev/null
-source "$SCRIPT_DIR/variables.txt" || exitServer "ERROR! Failed to read variables.txt."
+source "$SCRIPT_DIR/variables.txt" || exitServer "Failed to read variables.txt."
 
 SERVER_RUN_COMMAND="DO_NOT_EDIT"
 
@@ -168,8 +172,8 @@ do
   if (( rapid_crashes >= MAX_RAPID_CRASHES )); then
     emit_event crash_loop_gave_up "rapid_crashes=$rapid_crashes" "window_seconds=$CRASH_LOOP_WINDOW_SECONDS" "exit_code=$exit_code" "crash_report=$(newest_crash_report)"
     notify_crash_loop "The server crashed ${rapid_crashes} times within ${CRASH_LOOP_WINDOW_SECONDS}s of starting and the restart loop gave up."
-    echo "Server crashed ${rapid_crashes} times, each within ${CRASH_LOOP_WINDOW_SECONDS}s of starting — giving up rather than retrying forever." >&2
-    echo "This is a startup-time failure (an incompatible mod, a corrupted config/world file, a missing dependency) that will not fix itself on retry. Check the log above, fix the cause, then restart the service." >&2
+    error "Server crashed ${rapid_crashes} times, each within ${CRASH_LOOP_WINDOW_SECONDS}s of starting; giving up rather than retrying forever."
+    error "This is a startup-time failure (an incompatible mod, a corrupted config/world file, a missing dependency) that will not fix itself on retry. Check the log above, fix the cause, then restart the service."
     if [[ "${WAIT_FOR_USER_INPUT}" == "true" ]]; then
       pause
     fi

@@ -32,7 +32,7 @@ Terms specific to this project that are easy to misread.
 
 **Step manifest.** The data table in `src/wizard/` that lists every wizard question: the `variables.json` key it fills, its text, widget, default, validators and the routes it appears in. Adding a setting means adding an entry, not a new screen.
 
-**Correction.** A value setup changed on its own for safety, such as a smaller heap, a different port or a new instance name. Each one is shown as a block marked `ADJUSTED:` or `WARNING:` and listed again on the summary and final screens.
+**Correction.** A value setup changed on its own for safety, such as a smaller heap, a different port or a new instance name. Each one is shown as a block marked `[WARN] ADJUSTED:` or `[WARN]` and listed again on the summary and final screens.
 
 **Safe heap.** The Java memory size the wizard picks from the memory available (the lower of `MemAvailable` and the cgroup limit): it reserves the larger of 1 GB or 25% of it for the system and gives the server the rest, capped at 8 GB, with a floor of 1 GB.
 

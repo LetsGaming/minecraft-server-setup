@@ -10,6 +10,8 @@ set -e
 #   2. Call: parse_args "$@"
 # An ARG_ORDER array, when defined, is the order --help lists the flags in.
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common/out.sh"
 # Map of arguments to var=value and description
 declare -A ARG_OPTS
 declare -A ARG_DEFAULTS
@@ -55,21 +57,21 @@ parse_args() {
           local vvar="${ARG_VALUE_OPTS[${1%%=*}]%%|*}"
           declare -g "$vvar=${1#*=}"
         else
-          echo "[ERROR] Unknown option: $1"
+          error "Unknown option: $1"
           echo "Use --help to see available options."
           exit 1
         fi
         ;;
       *)
         if [[ -v ARG_VALUE_OPTS["$1"] ]]; then
-          [[ $# -ge 2 ]] || { echo "[ERROR] $1 needs a value"; exit 1; }
+          [[ $# -ge 2 ]] || { error "$1 needs a value"; exit 1; }
           declare -g "${ARG_VALUE_OPTS[$1]%%|*}=$2"
           shift
         elif [[ -v ARG_OPTS["$1"] ]]; then
           local var="${ARG_OPTS[$1]%%=*}"
           declare -g "$var=true"
         else
-          echo "[ERROR] Unknown option: $1"
+          error "Unknown option: $1"
           echo "Use --help to see available options."
           exit 1
         fi

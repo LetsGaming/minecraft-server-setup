@@ -1,4 +1,5 @@
 const path = require("path");
+const output = require("../../scripts/update/lib/out");
 const { loadVariablesJson } = require("./json/load");
 const { pack_id, api_key } = loadVariablesJson("curseforge_variables");
 const {
@@ -11,8 +12,8 @@ const {
 
 // Validate input
 if (!pack_id || !api_key || pack_id === "none" || api_key === "none") {
-  console.error(
-    'Error: pack_id or api_key is missing or set to "none". Please check curseforge_variables.json.'
+  output.error(
+    'pack_id or api_key is missing or set to "none". Please check curseforge_variables.json.'
   );
   process.exit(1);
 }
@@ -76,8 +77,8 @@ function fetchModPackInfo() {
       const gameVersion =
         gameVersions.find((v) => /^\d+(\.\d+){1,3}$/.test(String(v))) || null;
       if (!modLoader || !gameVersion) {
-        console.warn(
-          `Warning: could not tell the ${!modLoader ? "mod loader" : "Minecraft version"} from this server pack's game versions (${gameVersions.join(", ") || "none listed"}); it is not recorded.`,
+        output.warn(
+          `could not tell the ${!modLoader ? "mod loader" : "Minecraft version"} from this server pack's game versions (${gameVersions.join(", ") || "none listed"}); it is not recorded.`,
         );
       }
       // CurseForge lists hashes as {value, algo}: algo 1 is SHA-1, 2 is MD5.
@@ -90,7 +91,7 @@ function fetchModPackInfo() {
               "To accept it unverified, run setup again with MC_MODPACK_ALLOW_UNVERIFIED=1.",
           );
         }
-        console.warn("Warning: CurseForge published no SHA-1; accepting this server pack without verification (MC_MODPACK_ALLOW_UNVERIFIED=1).");
+        output.warn("CurseForge published no SHA-1; accepting this server pack without verification (MC_MODPACK_ALLOW_UNVERIFIED=1).");
       }
 
       console.log(
@@ -109,7 +110,7 @@ function fetchModPackInfo() {
       });
     })
     .catch((err) => {
-      console.error(
+      output.error(
         "Error during modpack download process:",
         err.response?.data || err.message
       );

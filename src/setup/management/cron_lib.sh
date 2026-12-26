@@ -20,7 +20,7 @@ read_crontab() {
   elif printf '%s' "$out" | grep -qi 'no crontab'; then
     EXISTING_CRONTAB=""
   else
-    echo "Could not read the current crontab (crontab -l failed: $out). Nothing was changed." >&2
+    echo "[ERROR] Could not read the current crontab (crontab -l failed: $out). Nothing was changed." >&2
     exit 1
   fi
 }

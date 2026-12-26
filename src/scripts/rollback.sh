@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common/out.sh"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common/server_control.sh"
 source "$SCRIPT_DIR/common/archive_restore.sh"
@@ -46,7 +48,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     --help) print_help; exit 0 ;;
-    *) echo "[ERROR] Unknown argument: $1"; print_help; exit 1 ;;
+    *) error "Unknown argument: $1"; print_help; exit 1 ;;
   esac
 done
 
@@ -60,7 +62,7 @@ acquire_operation_lock rollback || exit 75
 
 # Find the latest update backup
 if [[ ! -d "$BACKUP_DIR" ]]; then
-  echo "[ERROR] No update backups directory found: $BACKUP_DIR"
+  error "No update backups directory found: $BACKUP_DIR"
   echo "Run an update first to create a pre-update backup."
   exit 1
 fi
@@ -68,7 +70,7 @@ fi
 LATEST_BACKUP="$(list_backup_files "$BACKUP_DIR" 1 | head -n1 | cut -d' ' -f2-)"
 
 if [[ -z "$LATEST_BACKUP" || ! -e "$LATEST_BACKUP" ]]; then
-  echo "[ERROR] No update backups found in $BACKUP_DIR"
+  error "No update backups found in $BACKUP_DIR"
   exit 1
 fi
 # "Newest" is decided by whoever can rename files in the folder (S-004): the
@@ -79,12 +81,12 @@ archive_name_is_credible "$LATEST_BACKUP" "$AR_FD" || exit 1
 require_restore_space "$SERVER_PATH" "$LATEST_BACKUP" "$AR_FD" || exit $?
 
 BACKUP_DATE=$(basename "$LATEST_BACKUP" | sed 's/minecraft_backup_//' | sed 's/\.tar\..*//' | tr '_' ' ')
-echo "[INFO] Most recent pre-update backup:"
+info "Most recent pre-update backup:"
 echo "       File: $(basename "$LATEST_BACKUP")"
 echo "       Date: $BACKUP_DATE"
 echo "       Size: $(du -sh "$LATEST_BACKUP" | cut -f1)"
 echo
-echo "[WARN] This will:"
+warn "This will:"
 echo "       1. Unpack and check the archive next to the server directory"
 echo "       2. Stop the server"
 if [[ "$KEEP_MODE" == keep ]]; then
@@ -96,7 +98,7 @@ echo "       4. Restart the server"
 
 if [[ "$SKIP_CONFIRMATION" != true ]]; then
   read -rp "Proceed with rollback? (y/N): " confirm
-  [[ "$confirm" =~ ^[Yy]$ ]] || { echo "[INFO] Rollback aborted."; exit 0; }
+  [[ "$confirm" =~ ^[Yy]$ ]] || { info "Rollback aborted."; exit 0; }
 fi
 
 # Staging is prepared while the server still runs (D8): a bad archive costs
@@ -117,23 +119,23 @@ trap _rollback_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo "[INFO] Unpacking and checking the archive..."
-extract_archive_fd "$AR_FD" "$AR_FORMAT" "$STAGING_DIR" || { echo "[ERROR] Aborting. The server was not stopped and its files were not changed." >&2; exit 1; }
-scan_staged_tree "$STAGING_DIR" || { echo "[ERROR] Aborting. The server was not stopped and its files were not changed." >&2; exit 1; }
+info "Unpacking and checking the archive..."
+extract_archive_fd "$AR_FD" "$AR_FORMAT" "$STAGING_DIR" || { error "Aborting. The server was not stopped and its files were not changed."; exit 1; }
+scan_staged_tree "$STAGING_DIR" || { error "Aborting. The server was not stopped and its files were not changed."; exit 1; }
 complete_staged_jars "$STAGING_DIR" "$SERVER_PATH"
-scan_staged_tree "$STAGING_DIR" strict || { echo "[ERROR] Aborting. The server was not stopped and its files were not changed." >&2; exit 1; }
+scan_staged_tree "$STAGING_DIR" strict || { error "Aborting. The server was not stopped and its files were not changed."; exit 1; }
 
 restart_after_failure() {
-  echo "[WARN] Rollback failed; the server files were not changed. Starting the server again..."
-  systemctl_cmd start || echo "[WARN] Could not start the server. Start it manually."
+  warn "Rollback failed; the server files were not changed. Starting the server again..."
+  systemctl_cmd start || warn "Could not start the server. Start it manually."
 }
 
 # Stop the server
-echo "[INFO] Stopping server..."
-send_message "Server is rolling back to a previous version. Going down now." 2>/dev/null || true
+info "Stopping server..."
+send_message "Server is rolling back to a previous version. Going down now." || true
 sleep 2
 if ! systemctl_cmd stop; then
-  echo "[ERROR] Could not stop $INSTANCE_NAME.service; aborting. Server files were not changed." >&2
+  error "Could not stop $INSTANCE_NAME.service; aborting. Server files were not changed."
   exit 1
 fi
 for _ in $(seq 1 15); do
@@ -141,13 +143,13 @@ for _ in $(seq 1 15); do
   sleep 2
 done
 if ! require_server_stopped; then
-  echo "[ERROR] Aborting. Server files were not changed." >&2
+  error "Aborting. Server files were not changed."
   exit 1
 fi
 
 notify_warning "rollback_start" "Server $INSTANCE_NAME is rolling back to backup from $BACKUP_DATE"
 
-echo "[INFO] Restoring backup..."
+info "Restoring backup..."
 # Logs, crash reports and the event ledger are never in a backup (D5); taken
 # from the live tree now that it is quiet.
 # shellcheck disable=SC2086
@@ -159,15 +161,15 @@ fi
 SWAPPED=true
 
 # Restart the server
-echo "[INFO] Starting server..."
+info "Starting server..."
 systemctl_cmd start
 
 if ! wait_for_server_ready 120; then
-  echo "[ERROR] The files were rolled back, but $INSTANCE_NAME did not come back. Check it with: systemctl status $INSTANCE_NAME.service and: journalctl -u $INSTANCE_NAME.service -n 100" >&2
+  error "The files were rolled back, but $INSTANCE_NAME did not come back. Check it with: systemctl status $INSTANCE_NAME.service and: journalctl -u $INSTANCE_NAME.service -n 100"
   wait_for_notifications
   exit 1
 fi
-echo "[INFO] Rollback complete. Server is running with the restored files."
+info "Rollback complete. Server is running with the restored files."
 notify_success "rollback_complete" "Server $INSTANCE_NAME has been rolled back to backup from $BACKUP_DATE"
 
 wait_for_notifications

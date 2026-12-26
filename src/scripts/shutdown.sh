@@ -2,6 +2,8 @@
 
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common/out.sh"
 # Source the common server control functions
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -13,7 +15,7 @@ for arg in "$@"; do
     --validate) VALIDATE=true ;;
     --help|-h) echo "$USAGE"; exit 0 ;;
     *)
-      echo "[ERROR] Unknown argument: $arg. Nothing was done." >&2
+      error "Unknown argument: $arg. Nothing was done."
       echo "$USAGE" >&2
       exit 64
       ;;
@@ -44,7 +46,7 @@ countdown "Shutdown"
 # Send save command and wait for completion
 # A save that is not confirmed must not stop the shutdown (S-012): players
 # were already warned, and systemd's stop saves the world on its way down.
-save_and_wait || echo "[WARN] The save was not confirmed; continuing, the server saves again as it stops."
+save_and_wait || warn "The save was not confirmed; continuing, the server saves again as it stops."
 
 # Send shutdown message
 announce "Server §6is shutting down§r now!"

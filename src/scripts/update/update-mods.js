@@ -1,4 +1,5 @@
 const fs = require("fs");
+const output = require("./lib/out");
 const path = require("path");
 const { execFile } = require("child_process");
 const { parseArgs } = require("./lib/args");
@@ -45,7 +46,7 @@ function safeUnlink(filePath) {
       console.log(`Removed old mod: ${path.basename(filePath)}`);
     }
   } catch (err) {
-    console.error(`Failed to remove ${filePath}: ${err.message}`);
+    output.error(`Failed to remove ${filePath}: ${err.message}`);
   }
 }
 
@@ -74,7 +75,7 @@ function migrateDownloadedVersions(downloadedVersions, modsDir) {
         versionId: value,
         filename: null,
       };
-      console.warn(`  no installed jar found`);
+      output.warn(`  no installed jar found`);
     } else {
       throw new Error(
         `Ambiguous jars for ${slug}: ${matches.map((m) => m.file).join(", ")}`,
@@ -201,7 +202,7 @@ async function runUpdates({ mcVersion = null, only = null } = {}) {
       // error, no_versions, no_matching_version, invalid_entry: the mod was not
       // checked or has no build to move to, which is not the same as being current.
       const reason = mod.error ?? mod.message ?? mod.status;
-      console.error(`Could not check ${mod.slug}: ${reason}`);
+      output.error(`Could not check ${mod.slug}: ${reason}`);
       failed.push({ slug: mod.slug, error: String(reason), ...(mod.status === "error" && { unchecked: true }) });
       continue;
     }
@@ -259,13 +260,13 @@ async function runUpdates({ mcVersion = null, only = null } = {}) {
           installedProjectIds.add(dep.projectId);
           console.log(`Installed required dependency: ${added}\n`);
         } catch (depErr) {
-          console.error(`Failed to install dependency ${dep.projectId} of ${mod.slug}: ${depErr.message}`);
+          output.error(`Failed to install dependency ${dep.projectId} of ${mod.slug}: ${depErr.message}`);
           failed.push({ slug: mod.slug, error: `Updated, but its required dependency ${dep.projectId} could not be installed: ${depErr.message}` });
         }
       }
     } catch (err) {
       // One mod failing must not abort the rest of a batch.
-      console.error(`Failed to update ${mod.slug}: ${err.message}`);
+      output.error(`Failed to update ${mod.slug}: ${err.message}`);
       failed.push({ slug: mod.slug, error: err.message });
     }
   }
@@ -281,7 +282,7 @@ async function runUpdates({ mcVersion = null, only = null } = {}) {
 /** Report a fatal failure in the caller's chosen channel and exit non-zero. */
 function failWith(code, message) {
   if (JSON_MODE) emitJson({ ok: false, error: message, code });
-  else console.error("Error:", message);
+  else output.error(message);
   process.exit(1);
 }
 
@@ -313,7 +314,7 @@ async function main() {
     const notUpdated = [...new Set(summary.failed.map((f) => f.slug))];
     if (JSON_MODE) emitJson({ ok: notUpdated.length === 0, ...summary });
     else if (notUpdated.length > 0) {
-      console.error(
+      output.error(
         `${notUpdated.length} mod(s) were not updated: ${notUpdated.join(", ")}. Fix the cause shown above, then run update-mods.js again.`,
       );
     }

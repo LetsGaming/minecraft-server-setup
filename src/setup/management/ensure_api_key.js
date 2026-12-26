@@ -10,6 +10,7 @@
 // Exit: 0 key present or generated, 1 variables.json unreadable.
 
 const fs = require("fs");
+const output = require("../../scripts/update/lib/out");
 const crypto = require("crypto");
 
 const MIN_KEY_LENGTH = 32;
@@ -47,7 +48,7 @@ if (require.main === module) {
       console.log(`API wrapper requested: ${file} now has API_SERVER.ENABLED=true and a generated API key (not shown).`);
     }
   } catch (err) {
-    console.error(`Could not prepare the API key in ${file}: ${err.message}`);
+    output.error(`Could not prepare the API key in ${file}: ${err.message}`);
     process.exit(1);
   }
 }

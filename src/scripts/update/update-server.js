@@ -30,6 +30,7 @@
  */
 
 const fs = require("fs");
+const output = require("./lib/out");
 const path = require("path");
 const { readManifest, writeManifest } = require("./lib/manifest");
 const readline = require("readline");
@@ -141,7 +142,7 @@ async function getJavaVersionFor(mcVersion) {
   const meta = resp.data;
   if (meta.javaVersion?.majorVersion)
     return String(meta.javaVersion.majorVersion);
-  console.warn(
+  output.warn(
     `No javaVersion in Mojang metadata for ${mcVersion}. Falling back to Java 8.`,
   );
   return "8";
@@ -279,7 +280,7 @@ function installJabbaVerified() {
           `(or set JABBA_INSTALL_SHA256).`,
       );
     }
-    console.log("[update-server] Jabba installer checksum OK, running.");
+    output.info("[update-server] Jabba installer checksum OK, running.");
     execSync(`bash ${JSON.stringify(tmp)}`, { stdio: childStdio(), timeout: 10 * 60_000 });
   } finally {
     try {
@@ -511,7 +512,7 @@ function disableMods(incompatible) {
       });
       console.log(`Disabled incompatible mod: ${m.slug}`);
     } catch {
-      console.warn(`Could not disable ${m.slug}.`);
+      output.warn(`Could not disable ${m.slug}.`);
       failed.push(m.slug);
     }
   }
@@ -670,7 +671,7 @@ async function interactiveMode({ vars, serverPath, args }) {
   try {
     await backupServer();
   } catch {
-    console.error("Backup failed. Aborting update.");
+    output.error("Backup failed. Aborting update.");
     sendWebhook(
       vars,
       "update_failed",
@@ -682,7 +683,7 @@ async function interactiveMode({ vars, serverPath, args }) {
   if (setServerJava(serverPath, javaBin)) console.log(`The server now starts with ${javaBin}`);
   await swapServer({ modLoader, versionId, metadataUrl, serverPath });
   const modUpdateFailed = await runModUpdate(versionId);
-  for (const f of modUpdateFailed) console.warn(`[WARN] ${f.slug} was not updated: ${f.error}`);
+  for (const f of modUpdateFailed) output.warn(`${f.slug} was not updated: ${f.error}`);
 
   if (incompatible.length > 0 && disableIncompatible) {
     disableMods(incompatible);
@@ -732,7 +733,7 @@ async function main() {
 
   if (args.bool("plan") && args.bool("apply")) {
     emit({ ok: false, error: "Use either --plan or --apply, not both." });
-    console.error("Use either --plan or --apply, not both.");
+    output.error("Use either --plan or --apply, not both.");
     process.exit(2);
   }
 
@@ -742,12 +743,12 @@ async function main() {
   // a version nobody chose.
   if (requested !== null && requested !== "latest" && !/^[0-9A-Za-z][0-9A-Za-z._+-]{0,39}$/.test(requested)) {
     emit({ ok: false, error: `Not a Minecraft version: ${JSON.stringify(requested)}` });
-    console.error(`Not a Minecraft version: ${JSON.stringify(requested)}`);
+    output.error(`Not a Minecraft version: ${JSON.stringify(requested)}`);
     process.exit(2);
   }
   if (args.bool("apply") && (requested === null || requested === "latest")) {
     emit({ ok: false, error: "--apply needs the exact version to install." });
-    console.error("--apply needs the exact version to install.");
+    output.error("--apply needs the exact version to install.");
     process.exit(2);
   }
 
@@ -772,7 +773,7 @@ async function main() {
     process.exit(0);
   } catch (err) {
     emit({ ok: false, error: err.message });
-    console.error("\nUpdate failed:", err.message);
+    output.error("\nUpdate failed:", err.message);
     if (!args.bool("plan") && !args.bool("apply")) {
       sendWebhook(vars, "update_failed", `Update failed: ${err.message}`);
     }

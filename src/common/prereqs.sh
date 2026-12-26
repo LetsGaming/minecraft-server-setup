@@ -1,6 +1,9 @@
 #!/bin/bash
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+# No dirname here: this file is also sourced on a host that is missing tools.
+source "${BASH_SOURCE[0]%/*}/../scripts/common/out.sh"
 NODE_MIN_MAJOR=18
 NODESOURCE_SETUP_URL="https://deb.nodesource.com/setup_22.x"
 
@@ -160,7 +163,7 @@ ensure_prerequisites() { # route
   else
     echo "cron service is not running. Starting it now..."
     _prereq_run "sudo service cron start" ||
-      echo "[WARN] cron did not start. Scheduled jobs do not run until you start it: sudo service cron start"
+      warn "cron did not start. Scheduled jobs do not run until you start it: sudo service cron start"
   fi
 
   echo "Installing Node.js packages..."

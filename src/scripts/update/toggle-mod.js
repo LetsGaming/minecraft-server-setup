@@ -13,6 +13,7 @@
 // Idempotent: toggling to the state a mod is already in is a no-op success.
 
 const fs = require("fs");
+const output = require("./lib/out");
 const path = require("path");
 // Serialized with other mod changes and with restore, rollback and upgrade
 // (S-024): re-runs this script under the instance's operation lock.
@@ -35,7 +36,7 @@ function fail(code, message) {
   if (JSON_MODE) {
     emitJson({ ok: false, error: message, code });
   } else {
-    console.error(message);
+    output.error(message);
   }
   process.exit(1);
 }

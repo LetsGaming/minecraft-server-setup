@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common/out.sh"
 # Deploys the API wrapper. With API_SERVER.SERVICE_USER set the wrapper gets its
 # own unprivileged user (docs/service-user.md): the user and its grants are made
 # before the wrapper is deployed and again after (the wrapper's own folder only
@@ -545,10 +547,10 @@ run_preflight_check() {
   # 1. Check variables.json
   echo "[CHECK] Validating variables.json..."
   if node -e "require('$SCRIPT_DIR/src/setup/common/loadVariables')()" 2>/dev/null; then
-    echo "  ✓ variables.json is valid"
+    ok "variables.json is valid"
     resolve_instance_vars
   else
-    echo "  ✗ variables.json validation failed"
+    error "variables.json validation failed"
     node -e "require('$SCRIPT_DIR/src/setup/common/loadVariables')()" 2>&1 | sed 's/^/    /'
     errors=$((errors + 1))
   fi
@@ -558,18 +560,18 @@ run_preflight_check() {
   if command -v node &>/dev/null; then
     local node_version
     node_version=$(node -v)
-    echo "  ✓ Node.js $node_version found"
+    ok "Node.js $node_version found"
   else
-    echo "  ✗ Node.js not found"
+    error "Node.js not found"
     errors=$((errors + 1))
   fi
 
   # 3. Check npm dependencies
   echo "[CHECK] npm dependencies..."
   if [ -d "$SCRIPT_DIR/node_modules" ]; then
-    echo "  ✓ node_modules present"
+    ok "node_modules present"
   else
-    echo "  ✗ node_modules not found: run 'npm install'"
+    error "node_modules not found: run 'npm install'"
     errors=$((errors + 1))
   fi
 
@@ -579,9 +581,9 @@ run_preflight_check() {
   local tool_path="$PATH:${PREFLIGHT_EXTRA_PATH:-/usr/sbin:/sbin}"
   for tool in screen rsync zstd tar curl jq unzip cron setfacl; do
     if PATH="$tool_path" command -v "$tool" &>/dev/null; then
-      echo "  ✓ $tool"
+      ok "$tool"
     else
-      echo "  ✗ $tool not found"
+      error "$tool not found"
       errors=$((errors + 1))
     fi
   done
@@ -596,19 +598,19 @@ run_preflight_check() {
     api_key=$(node -e "console.log(require('$cf_config').api_key)" 2>/dev/null)
     pack_id=$(node -e "console.log(require('$cf_config').pack_id)" 2>/dev/null)
     if [[ "$api_key" == "none" || -z "$api_key" ]]; then
-      echo "  ⚠ API key not set (required for modpack setup)"
+      warn "API key not set (required for modpack setup)"
       warnings=$((warnings + 1))
     else
-      echo "  ✓ API key configured"
+      ok "API key configured"
     fi
     if [[ "$pack_id" == "none" || -z "$pack_id" ]]; then
-      echo "  ⚠ Pack ID not set (required for modpack setup)"
+      warn "Pack ID not set (required for modpack setup)"
       warnings=$((warnings + 1))
     else
-      echo "  ✓ Pack ID configured ($pack_id)"
+      ok "Pack ID configured ($pack_id)"
     fi
   else
-    echo "  ⚠ curseforge_variables.json not found"
+    warn "curseforge_variables.json not found"
     warnings=$((warnings + 1))
   fi
 
@@ -617,10 +619,10 @@ run_preflight_check() {
   local avail_gb
   avail_gb=$(df -BG "$HOME" | tail -1 | awk '{print $4}' | tr -d 'G')
   if (( avail_gb < 5 )); then
-    echo "  ✗ Only ${avail_gb}GB available, need at least 5GB"
+    error "Only ${avail_gb}GB available, need at least 5GB"
     errors=$((errors + 1))
   else
-    echo "  ✓ ${avail_gb}GB available"
+    ok "${avail_gb}GB available"
   fi
 
   # 7. Check RCON config
@@ -631,13 +633,13 @@ run_preflight_check() {
     local rcon_pw
     rcon_pw=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.SERVER_CONTROL?.RCON_PASSWORD || '')" 2>/dev/null)
     if [[ -z "$rcon_pw" ]]; then
-      echo "  ✗ RCON enabled but no password set"
+      error "RCON enabled but no password set"
       errors=$((errors + 1))
     else
-      echo "  ✓ RCON enabled (port $(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.SERVER_CONTROL?.RCON_PORT || 25575)" 2>/dev/null))"
+      ok "RCON enabled (port $(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.SERVER_CONTROL?.RCON_PORT || 25575)" 2>/dev/null))"
     fi
   else
-    echo "  ✓ Using screen mode (RCON disabled)"
+    ok "Using screen mode (RCON disabled)"
   fi
 
   # 8. Check webhook config
@@ -645,9 +647,9 @@ run_preflight_check() {
   local webhook_url
   webhook_url=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.NOTIFICATIONS?.WEBHOOK_URL || '')" 2>/dev/null)
   if [[ -n "$webhook_url" && "$webhook_url" != "none" ]]; then
-    echo "  ✓ Webhook configured"
+    ok "Webhook configured"
   else
-    echo "  ⚠ No webhook URL configured (notifications disabled)"
+    warn "No webhook URL configured (notifications disabled)"
     warnings=$((warnings + 1))
   fi
 
@@ -659,24 +661,24 @@ run_preflight_check() {
     api_port=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.API_SERVER?.PORT || 3000)" 2>/dev/null)
     api_key=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.API_SERVER?.API_KEY || '')" 2>/dev/null)
     if [[ -z "$api_key" ]]; then
-      echo "  ⚠ API_SERVER enabled but no API_KEY set (the wrapper will refuse to start)"
+      warn "API_SERVER enabled but no API_KEY set (the wrapper will refuse to start)"
       warnings=$((warnings + 1))
     elif [[ "$api_key" == "replace-with-a-long-random-secret" ]]; then
-      echo "  ✗ API_KEY is still the example's placeholder: generate one: openssl rand -hex 32"
+      error "API_KEY is still the example's placeholder: generate one: openssl rand -hex 32"
       warnings=$((warnings + 1))
     elif [[ ${#api_key} -lt 32 ]]; then
-      echo "  ⚠ API_KEY is shorter than 32 characters: the wrapper will refuse to start (openssl rand -hex 32)"
+      warn "API_KEY is shorter than 32 characters: the wrapper will refuse to start (openssl rand -hex 32)"
       warnings=$((warnings + 1))
     else
-      echo "  ✓ API server enabled (port $api_port, key configured)"
+      ok "API server enabled (port $api_port, key configured)"
     fi
     # Check that node is available (required to run the wrapper)
     if ! command -v node &>/dev/null; then
-      echo "  ✗ node not found, required to run the API wrapper"
+      error "node not found, required to run the API wrapper"
       errors=$((errors + 1))
     fi
   else
-    echo "  ✓ API server disabled (set API_SERVER.ENABLED=true to enable)"
+    ok "API server disabled (set API_SERVER.ENABLED=true to enable)"
   fi
 
   # 10. Retired web interface: warn if its service is left over
@@ -692,10 +694,10 @@ run_preflight_check() {
   echo
   echo "=== Result ==="
   if [ $errors -eq 0 ]; then
-    echo "✓ All checks passed ($warnings warning(s)). Ready to run setup."
+    ok "All checks passed ($warnings warning(s)). Ready to run setup."
     return 0
   else
-    echo "✗ $errors error(s), $warnings warning(s). Fix errors before running setup."
+    error "$errors error(s), $warnings warning(s). Fix errors before running setup."
     return 1
   fi
 }

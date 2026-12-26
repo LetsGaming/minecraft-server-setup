@@ -30,7 +30,7 @@ const BASE = {
 function variablesTxt(vars) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "setcommon-"));
   try {
-    for (const rel of ["setup/common/loadVariables.js", "setup/variables/set_common_variables.js"]) {
+    for (const rel of ["setup/common/loadVariables.js", "setup/variables/set_common_variables.js", "scripts/update/lib/out.js"]) {
       const dest = path.join(root, "src", rel);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.copyFileSync(path.join(SRC, rel), dest);

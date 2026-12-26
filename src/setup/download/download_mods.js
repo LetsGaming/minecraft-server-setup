@@ -1,4 +1,5 @@
 const fs = require("fs");
+const output = require("../../scripts/update/lib/out");
 const path = require("path");
 
 const {
@@ -33,7 +34,7 @@ function getModSlugsFromArgs(args) {
 
   const filePath = path.resolve(fileArg.split("=")[1]);
   if (!fs.existsSync(filePath)) {
-    console.error(`Mod IDs file not found: ${filePath}`);
+    output.error(`Mod IDs file not found: ${filePath}`);
     process.exit(1);
   }
 
@@ -48,7 +49,7 @@ function getModSlugsFromArgs(args) {
       return ids;
     }
   } catch (err) {
-    console.error(`Failed to read mod IDs file: ${err.message}`);
+    output.error(`Failed to read mod IDs file: ${err.message}`);
     process.exit(1);
   }
 
@@ -61,11 +62,11 @@ function getModSlugsFromJson() {
   try {
     ({ mod_ids } = require("./json/modrinth_variables.json"));
   } catch (err) {
-    console.error(`Could not read json/modrinth_variables.json: ${err.message}`);
+    output.error(`Could not read json/modrinth_variables.json: ${err.message}`);
     process.exit(1);
   }
   if (!Array.isArray(mod_ids)) {
-    console.error('json/modrinth_variables.json needs a "mod_ids" list (use ["none"] for no extra mods).');
+    output.error('json/modrinth_variables.json needs a "mod_ids" list (use ["none"] for no extra mods).');
     process.exit(1);
   }
   const ids = mod_ids.filter((id) => id && id !== "none");
@@ -93,17 +94,17 @@ function getExcludedSlugsFromArgs(args) {
 
 function validateSetup(mcVersion, loader, ids) {
   if (!mcVersion) {
-    console.error("Could not determine Minecraft version. Provide --mcVersion=... or ensure a modpack has been downloaded.");
+    output.error("Could not determine Minecraft version. Provide --mcVersion=... or ensure a modpack has been downloaded.");
     process.exit(1);
   }
 
   if (!loader) {
-    console.error("Could not determine mod loader. Provide --modLoader=... or ensure a modpack has been downloaded.");
+    output.error("Could not determine mod loader. Provide --modLoader=... or ensure a modpack has been downloaded.");
     process.exit(1);
   }
 
   if (!Array.isArray(ids) || ids.length === 0) {
-    console.error("No valid mod IDs found.");
+    output.error("No valid mod IDs found.");
     process.exit(1);
   }
 }
@@ -115,7 +116,7 @@ const processedMods = new Set();
 const failures = [];
 
 function recordFailure(projectId, reason) {
-  console.error(`FAILED ${projectId}: ${reason}`);
+  output.error(`FAILED ${projectId}: ${reason}`);
   failures.push({ projectId, reason });
 }
 
@@ -231,11 +232,11 @@ function selectCompatibleVersion(versions, mcVersion, loader) {
   }
 
   if (failures.length > 0) {
-    console.error(`\n${failures.length} mod(s) could not be downloaded:`);
-    for (const f of failures) console.error(`  - ${f.projectId}: ${f.reason}`);
+    output.error(`\n${failures.length} mod(s) could not be downloaded:`);
+    for (const f of failures) output.error(`  - ${f.projectId}: ${f.reason}`);
     process.exitCode = 1;
   }
 })().catch((err) => {
-  console.error(`Mod download failed: ${err.message}`);
+  output.error(`Mod download failed: ${err.message}`);
   process.exitCode = 1;
 });

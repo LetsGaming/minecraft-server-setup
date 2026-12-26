@@ -34,7 +34,7 @@ mirror_config_strip() {
 mirror_config_write() {
   local file="$1" tmp pair
   shift
-  [[ -f "$file" ]] || { echo "variables.txt not found: $file" >&2; return 1; }
+  [[ -f "$file" ]] || { error "variables.txt not found: $file"; return 1; }
   tmp="$(mktemp "$file.mirror.XXXXXX")" || return 1
   chmod --reference="$file" "$tmp" 2> /dev/null || chmod 600 "$tmp"
   {

@@ -13,6 +13,8 @@ set -euo pipefail
 # or override at runtime without editing this file:
 #   JABBA_INSTALL_SHA256=<hash> bash install_jabba.sh
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 JABBA_VERSION="${JABBA_VERSION:-0.14.0}"
 export JABBA_HOME="$HOME/.jabba"
 export PATH="$JABBA_HOME/bin:$PATH"
@@ -32,13 +34,13 @@ else
   trap "rm -f '$tmp_installer'" EXIT
 
   if ! curl -fsSL --proto '=https' --tlsv1.2 --max-time 120 "$JABBA_INSTALL_URL" -o "$tmp_installer"; then
-    echo "[install_jabba] ERROR: failed to download installer from $JABBA_INSTALL_URL" >&2
+    error "[install_jabba] failed to download installer from $JABBA_INSTALL_URL"
     exit 1
   fi
 
   actual_sha="$(sha256sum "$tmp_installer" | awk '{print $1}')"
   if [ "$actual_sha" != "$JABBA_INSTALL_SHA256" ]; then
-    echo "[install_jabba] ERROR: installer checksum mismatch — refusing to run." >&2
+    error "[install_jabba] installer checksum mismatch; refusing to run."
     echo "  expected: $JABBA_INSTALL_SHA256" >&2
     echo "  actual:   $actual_sha" >&2
     echo "  If you intentionally bumped the Jabba installer, update the pinned" >&2

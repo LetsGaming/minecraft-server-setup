@@ -3,9 +3,9 @@
 # load_variables.sh so BACKUPS_PATH is set. Functions report on stderr and
 # return non-zero; they never exit, so callers decide how to unwind.
 
-_ar_error() { echo "[ERROR] $*" >&2; }
-_ar_info() { echo "[INFO] $*"; }
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/out.sh"
 # Hash and mtime helpers shared with the backup scripts.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../backup/lib/bk_common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../backup/lib/bk_space.sh"
@@ -18,7 +18,7 @@ resolve_backup_file() {
   local requested="$1" tier_dir="$2" candidate root resolved
 
   case "/$requested/" in
-    */../*) _ar_error "Backup path must not contain '..': $requested"; return 1 ;;
+    */../*) error "Backup path must not contain '..': $requested"; return 1 ;;
   esac
 
   if [[ "$requested" == /* ]]; then
@@ -27,15 +27,15 @@ resolve_backup_file() {
     candidate="$tier_dir/$requested"
   fi
 
-  root="$(realpath -e -- "$BACKUPS_PATH")" || { _ar_error "Backups directory does not exist: $BACKUPS_PATH"; return 1; }
-  resolved="$(realpath -e -- "$candidate" 2>/dev/null)" || { _ar_error "Specified backup does not exist: $requested"; return 1; }
+  root="$(realpath -e -- "$BACKUPS_PATH")" || { error "Backups directory does not exist: $BACKUPS_PATH"; return 1; }
+  resolved="$(realpath -e -- "$candidate" 2>/dev/null)" || { error "Specified backup does not exist: $requested"; return 1; }
 
   if [[ "$resolved" != "$root"/* ]]; then
-    _ar_error "Backup is outside the backups directory: $requested"
+    error "Backup is outside the backups directory: $requested"
     return 1
   fi
   if [[ ! -f "$resolved" ]]; then
-    _ar_error "Specified backup is not a regular file: $requested"
+    error "Specified backup is not a regular file: $requested"
     return 1
   fi
 
@@ -70,7 +70,7 @@ archive_format() {
   case "$1" in
     *.tar.zst) echo zst ;;
     *.tar.gz) echo gz ;;
-    *) _ar_error "Unsupported backup file format: $1"; return 1 ;;
+    *) error "Unsupported backup file format: $1"; return 1 ;;
   esac
 }
 
@@ -86,26 +86,26 @@ AR_FD=""
 archive_open_trusted() {
   local file="$1" info owner links
   AR_FORMAT="$(archive_format "$file")" || return 1
-  exec {AR_FD}<"$file" || { _ar_error "Cannot open $file"; AR_FD=""; return 1; }
+  exec {AR_FD}<"$file" || { error "Cannot open $file"; AR_FD=""; return 1; }
   info="$(stat -L -c '%u %h %F' "/dev/fd/$AR_FD" 2>/dev/null)" || info="$(stat -L -c '%u %h %F' -- "$file" 2>/dev/null)" || {
-    _ar_error "Cannot read the owner of $file"
+    error "Cannot read the owner of $file"
     archive_close
     return 1
   }
   owner="${info%% *}"
   links="${info#* }"; links="${links%% *}"
   if [[ "$info" != *"regular"* ]]; then
-    _ar_error "Refusing $file: not a regular file"
+    error "Refusing $file: not a regular file"
     archive_close
     return 1
   fi
   if [[ "$owner" != "$(id -u)" && "$owner" != 0 ]]; then
-    _ar_error "Refusing $file: it is owned by uid $owner, not by $(id -un). Only archives this user made are restored."
+    error "Refusing $file: it is owned by uid $owner, not by $(id -un). Only archives this user made are restored."
     archive_close
     return 1
   fi
   if [[ "$links" =~ ^[0-9]+$ ]] && (( links > 1 )) && [[ "$file" != "${BACKUPS_PATH%/}/archives/"* ]]; then
-    _ar_error "Refusing $file: it has $links hard links and is not under archives/"
+    error "Refusing $file: it has $links hard links and is not under archives/"
     archive_close
     return 1
   fi
@@ -132,7 +132,7 @@ require_restore_space() {
   (( archive_bytes * 3 > need )) && need=$(( archive_bytes * 3 ))
   avail="$(bk_space_available "$(dirname "${server%/}")" 2>/dev/null || echo "")"
   if [[ "$avail" =~ ^[0-9]+$ ]] && (( avail < need )); then
-    _ar_error "Not enough free space next to $server: about $(bk_human_bytes "$need") needed for the restored tree, $(bk_human_bytes "$avail") free. Free up space there and run this again."
+    error "Not enough free space next to $server: about $(bk_human_bytes "$need") needed for the restored tree, $(bk_human_bytes "$avail") free. Free up space there and run this again."
     return 73
   fi
 }
@@ -149,9 +149,9 @@ extract_archive_fd() {
   case "$format" in
     zst) ( set -o pipefail; zstd -dc <&"$fd" | tar -xf - -C "$dest" ) ;;
     gz)  tar -xzf - -C "$dest" <&"$fd" ;;
-    *)   _ar_error "Unsupported backup file format"; false ;;
+    *)   error "Unsupported backup file format"; false ;;
   esac || {
-    _ar_error "Extraction failed: the archive does not decompress and unpack cleanly"
+    error "Extraction failed: the archive does not decompress and unpack cleanly"
     rm -rf -- "$dest"
     return 1
   }
@@ -182,13 +182,13 @@ scan_staged_tree() {
       continue
     fi
     if [[ "$target" == /* ]]; then
-      _ar_error "Refusing the archive: ${link#"$staging"/} is a symlink to an absolute path ($target)"
+      error "Refusing the archive: ${link#"$staging"/} is a symlink to an absolute path ($target)"
       bad=1
       continue
     fi
     resolved="$(realpath -m -- "$(dirname -- "$link")/$target")"
     if [[ "$resolved" != "$root" && "$resolved" != "$root"/* ]]; then
-      _ar_error "Refusing the archive: ${link#"$staging"/} is a symlink that leaves the restored tree ($target)"
+      error "Refusing the archive: ${link#"$staging"/} is a symlink that leaves the restored tree ($target)"
       bad=1
     fi
   done < <(find "$staging" -type l -print0 2>/dev/null)
@@ -224,13 +224,13 @@ carry_over_live() {
     [[ -e "$server/$name" || -L "$server/$name" ]] || continue
     [[ -e "$staging/$name" || -L "$staging/$name" ]] && continue
     if ! _ar_staged_parent "$staging" "$name"; then
-      echo "[WARN] Could not carry over $name: a link or file is in the way in the restored tree" >&2
+      warn "Could not carry over $name: a link or file is in the way in the restored tree"
       continue
     fi
     if cp -a --reflink=auto -- "$server/$name" "$staging/$name" 2>/dev/null || cp -a -- "$server/$name" "$staging/$name"; then
-      _ar_info "Carried over $name from the current server files"
+      info "Carried over $name from the current server files"
     else
-      echo "[WARN] Could not carry over $name from the current server files" >&2
+      warn "Could not carry over $name from the current server files"
     fi
   done
   return 0
@@ -251,7 +251,7 @@ complete_staged_jars() {
   local staging="$1" server="${2%/}" link rel name src target
   if [[ -z "$(find "$staging" -name '*.jar' \( -type f -o -type l \) -print -quit 2>/dev/null)" ]]; then
     if [[ -d "$server" ]]; then
-      echo "[INFO] The archive has no jars (an hourly backup); keeping the current server's jars."
+      info "The archive has no jars (an hourly backup); keeping the current server's jars."
       ( cd "$server" && find . -name '*.jar' -type f -print0 ) |
         while IFS= read -r -d '' rel; do
           mkdir -p -- "$staging/$(dirname "$rel")"
@@ -275,7 +275,7 @@ complete_staged_jars() {
     if [[ -n "$src" ]]; then
       cp -p -- "$src" "$link"
     else
-      echo "[WARN] $rel pointed to a stored jar that no longer exists; the link was removed and the server may not start without it." >&2
+      warn "$rel pointed to a stored jar that no longer exists; the link was removed and the server may not start without it."
     fi
   done < <(find "$staging" -name '*.jar' -type l -print0 2>/dev/null)
   return 0
@@ -300,12 +300,12 @@ archive_name_is_credible() {
     # Every check goes through the opened descriptor; a host that cannot
     # address it fails closed rather than checking the (swappable) path.
     if ! info="$(bk_fd_stat "$fd" '%Y %d:%i')"; then
-      _ar_error "Refusing to pick $base automatically: the opened archive cannot be checked through /dev/fd on this host. Choose it explicitly with --file."
+      error "Refusing to pick $base automatically: the opened archive cannot be checked through /dev/fd on this host. Choose it explicitly with --file."
       return 1
     fi
     mtime="${info%% *}"
     if [[ "$(stat -c '%d:%i' -- "$file" 2>/dev/null)" != "${info##* }" ]]; then
-      _ar_error "Refusing to pick $base automatically: the file under that name changed after it was opened."
+      error "Refusing to pick $base automatically: the file under that name changed after it was opened."
       return 1
     fi
     source="/dev/fd/$fd"
@@ -317,14 +317,14 @@ archive_name_is_credible() {
       if [[ "$actual" == "$recorded" ]]; then
         return 0
       fi
-      _ar_error "Refusing to pick $base automatically: its content does not match the hash recorded for that name. Choose it explicitly with --file if it is the one you want."
+      error "Refusing to pick $base automatically: its content does not match the hash recorded for that name. Choose it explicitly with --file if it is the one you want."
       return 1
     fi
   fi
   if bk_name_backed_by_mtime "$file" "$mtime"; then
     return 0
   fi
-  _ar_error "Refusing to pick $base automatically: no sidecar vouches for the name and the file was not written at the time its name says. Choose it explicitly with --file if it is the one you want."
+  error "Refusing to pick $base automatically: no sidecar vouches for the name and the file was not written at the time its name says. Choose it explicitly with --file if it is the one you want."
   return 1
 }
 
@@ -341,8 +341,8 @@ _SWAP_TRASH=""
 swap_recover() {
   if [[ -n "$_SWAP_OLD" && -e "$_SWAP_OLD" && ! -e "$_SWAP_SERVER" ]]; then
     mv -- "$_SWAP_OLD" "$_SWAP_SERVER" \
-      && echo "[WARN] Restore interrupted; the original server files were put back." >&2 \
-      || _ar_error "Restore interrupted; the original server files are at: $_SWAP_OLD"
+      && warn "Restore interrupted; the original server files were put back." \
+      || error "Restore interrupted; the original server files are at: $_SWAP_OLD"
   fi
   if [[ -n "$_SWAP_TRASH" && -e "$_SWAP_TRASH" ]]; then
     rm -rf -- "$_SWAP_TRASH" 2>/dev/null || true
@@ -374,12 +374,12 @@ swap_server_dir() {
       chown --reference="$server" -- "$staging" 2>/dev/null || true
     fi
     _SWAP_OLD="$old"
-    mv -- "$server" "$old" || { _SWAP_OLD=""; _ar_error "Could not move the current server directory aside"; return 1; }
+    mv -- "$server" "$old" || { _SWAP_OLD=""; error "Could not move the current server directory aside"; return 1; }
   fi
   if ! mv -- "$staging" "$server"; then
-    _ar_error "Could not move the restored files into place"
+    error "Could not move the restored files into place"
     if [[ -e "$old" ]]; then
-      mv -- "$old" "$server" || _ar_error "Original server data is preserved at: $old"
+      mv -- "$old" "$server" || error "Original server data is preserved at: $old"
     fi
     _SWAP_OLD=""
     return 1
@@ -391,9 +391,9 @@ swap_server_dir() {
     [[ -e "$server.pre-restore" ]] && mv -- "$server.pre-restore" "$_SWAP_TRASH" 2>/dev/null
     if mv -- "$old" "$server.pre-restore"; then
       touch -- "$server.pre-restore" 2>/dev/null || true
-      echo "[INFO] The previous server files were kept at: $server.pre-restore"
+      info "The previous server files were kept at: $server.pre-restore"
     else
-      echo "[WARN] Could not rename the previous server files; they are at: $old" >&2
+      warn "Could not rename the previous server files; they are at: $old"
     fi
     [[ -e "$_SWAP_TRASH" ]] && rm -rf -- "$_SWAP_TRASH"
     _SWAP_TRASH=""
@@ -440,7 +440,7 @@ require_server_stopped() {
   local rc=0
   server_is_running || rc=$?
   case "$rc" in
-    0) _ar_error "$INSTANCE_NAME is running. Stop the server before restoring."; return 1 ;;
-    2) _ar_error "Cannot tell whether $INSTANCE_NAME is running (no RCON, screen or systemctl); refusing to continue."; return 1 ;;
+    0) error "$INSTANCE_NAME is running. Stop the server before restoring."; return 1 ;;
+    2) error "Cannot tell whether $INSTANCE_NAME is running (no RCON, screen or systemctl); refusing to continue."; return 1 ;;
   esac
 }

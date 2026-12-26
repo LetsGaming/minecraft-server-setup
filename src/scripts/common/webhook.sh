@@ -3,6 +3,8 @@
 # Sources variables from load_variables.sh and sends notifications
 # Usage: source webhook.sh; notify "event_type" "message" ["title"]
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/out.sh"
 # Avoid re-sourcing
 if [[ -n "${_WEBHOOK_LOADED:-}" ]]; then return 0 2>/dev/null || true; fi
 _WEBHOOK_LOADED=1
@@ -65,7 +67,7 @@ notify() {
 
   # Require jq for safe JSON construction — abort silently if unavailable
   if ! command -v jq &>/dev/null; then
-    echo "[webhook] jq not found — notification skipped. Install jq to enable webhooks." >&2
+    warn "[webhook] jq not found: notification skipped. Install jq to enable webhooks."
     return 0
   fi
 
@@ -93,7 +95,7 @@ notify() {
 
   # Abort if jq produced empty output (should not happen, but be defensive)
   if [[ -z "$payload" ]]; then
-    echo "[webhook] Failed to build JSON payload — notification skipped." >&2
+    warn "[webhook] Failed to build JSON payload: notification skipped."
     return 0
   fi
 

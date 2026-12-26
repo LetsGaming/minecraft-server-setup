@@ -5,6 +5,8 @@ set -e
 # is running (timer_lib.sh), otherwise a cron entry through `crontab -` (read
 # from stdin, no temp file).
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common/out.sh"
 : "${MAIN_DIR:?MAIN_DIR not set}"
 : "${TARGET_DIR_NAME:?TARGET_DIR_NAME not set}"
 : "${INSTANCE_NAME:?INSTANCE_NAME not set}"
@@ -17,7 +19,7 @@ RUN_BACKUP="$SCRIPTS_DIR/backup/automation/run_backup.sh"
 LOGS_DIR="$SCRIPTS_DIR/backup/logs"
 
 if [ ! -f "$RUN_BACKUP" ]; then
-  echo "Backup wrapper script not found: $RUN_BACKUP" >&2
+  error "Backup wrapper script not found: $RUN_BACKUP"
   exit 1
 fi
 

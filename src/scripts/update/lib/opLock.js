@@ -14,6 +14,7 @@
 // toggle-mod) inherits MC_OPERATION_LOCK_HELD=1 and runs straight through.
 
 const { spawnSync } = require("child_process");
+const output = require("./out");
 const fs = require("fs");
 const path = require("path");
 
@@ -49,7 +50,7 @@ function exitBusy(message) {
   if (process.argv.includes("--json")) {
     process.stdout.write(`${JSON.stringify({ ok: false, code: "busy", error: message })}\n`);
   } else {
-    console.error(`${message} Exiting.`);
+    output.error(`${message} Exiting.`);
   }
   process.exit(EXIT_BUSY);
 }

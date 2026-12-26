@@ -18,7 +18,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/common.sh
 source "$HERE/../lib/common.sh"
 
-usage_die() { echo "[mirror] ERROR: $* (see pull.sh --help); nothing was done" >&2; exit 64; }
+usage_die() { error "[mirror] $* (see pull.sh --help); nothing was done"; exit 64; }
 
 MODE=pull
 FORCE=0
@@ -321,7 +321,7 @@ recover() {
     kept="$(new_failed_dir "recover-$(date -u +%Y%m%dT%H%M%SZ)")"
     if ! restore_previous "$kept"; then
       RECOVERY_FAILED=1
-      mirror_log ERROR "not every folder could be put back, so the server was not started. Fix the cause shown above (permissions, free space, disk errors), stop the server if it runs, then run: $(recover_command)" >&2
+      mirror_log ERROR "not every folder could be put back, so the server was not started. Fix the cause shown above (permissions, free space, disk errors), stop the server if it runs, then run: $(recover_command)"
       mirror_notify mirror_sync_failed "RECOVERY FAILED: not every folder could be put back; the server was not started. Run: $(recover_command)"
       return 1
     fi

@@ -173,7 +173,7 @@ test("network_failure_exits_1", () => {
   assert.equal(r.code, 1);
   assert.equal(r.stdout, "");
   assert.equal(r.stderr.trim().split("\n").length, 1);
-  assert.match(r.stderr, /^resolve_default_version: /);
+  assert.match(r.stderr, /^\[ERROR\] resolve_default_version: /);
 });
 
 test("a bad --lookback exits 1", () => {

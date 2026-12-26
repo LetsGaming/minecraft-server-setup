@@ -13,6 +13,9 @@ function load(vars) {
     const dir = path.join(root, "src", "setup", "common");
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(SRC, path.join(dir, "loadVariables.js"));
+    const lib = path.join("src", "scripts", "update", "lib");
+    fs.mkdirSync(path.join(root, lib), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, "..", "..", lib, "out.js"), path.join(root, lib, "out.js"));
     fs.writeFileSync(path.join(root, "variables.json"), JSON.stringify(vars));
     const mod = require(path.join(dir, "loadVariables.js"));
     return (mod.default ?? mod)();

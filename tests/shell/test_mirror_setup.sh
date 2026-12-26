@@ -448,6 +448,7 @@ test_manage_mirror_delegates_to_the_installed_mirror_and_says_so_when_there_is_n
   mkdir -p "$base/scripts/inst/common"
   # deployed layout: <target>/scripts/<instance>/manage.sh, the mirror at <target>/mirror
   cp "$REPO_ROOT/src/scripts/manage.sh" "$base/scripts/inst/manage.sh"
+  cp "$REPO_ROOT/src/scripts/common/out.sh" "$base/scripts/inst/common/out.sh"
   cp "$T/scripts/common/variables.txt" "$base/scripts/inst/common/variables.txt"
   OUT="$(bash "$base/scripts/inst/manage.sh" mirror status inst 2>&1 < /dev/null)"; RC=$?
   assert_rc 1 "$RC" "without the mirror the command fails politely"

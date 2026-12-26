@@ -13,6 +13,8 @@ set -e
 #   list                List all configured instances
 #   doctor [instance]   Health check (schedule, service, storage, sudoers, wrapper); run with sudo
 
+# shellcheck source=src/scripts/common/out.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common/out.sh"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Detect instances by looking for scripts/<name>/common/variables.txt
@@ -130,7 +132,7 @@ cmd_status() {
 require_instance() {
   local instance="$1"
   if [[ -z "$instance" ]]; then
-    echo "[ERROR] Instance name required."
+    error "Instance name required."
     echo "Use '$0 list' to see available instances."
     exit 1
   fi
@@ -138,7 +140,7 @@ require_instance() {
   local scripts_dir
   scripts_dir=$(get_instance_scripts_dir "$instance")
   if [[ ! -f "$scripts_dir/common/variables.txt" ]]; then
-    echo "[ERROR] Instance '$instance' not found."
+    error "Instance '$instance' not found."
     echo "Use '$0 list' to see available instances."
     exit 1
   fi
@@ -205,7 +207,7 @@ case "$COMMAND" in
     mirror_instance="${1:-}"
     [[ $# -gt 0 ]] && shift
     if [[ -z "$mirror_command" || -z "$mirror_instance" ]]; then
-      echo "[ERROR] Usage: $0 mirror <command> <instance> [args...]"
+      error "Usage: $0 mirror <command> <instance> [args...]"
       exit 1
     fi
     require_instance "$mirror_instance"
@@ -220,7 +222,7 @@ case "$COMMAND" in
     print_help
     ;;
   *)
-    echo "[ERROR] Unknown command: $COMMAND"
+    error "Unknown command: $COMMAND"
     print_help
     exit 1
     ;;
