@@ -126,6 +126,7 @@ hand_over_export_root() {
     cd -P -- "$EXPORT_ROOT"
     [[ ! -L "$EXPORT_ROOT" && . -ef "$EXPORT_ROOT" && "$(stat -c %U ..)" == "$USER_NAME" ]] \
       || fail "$EXPORT_ROOT changed while it was being set up"
+    [[ "$(stat -c %U .)" == "$USER_NAME" ]] || fail "$EXPORT_ROOT does not belong to $USER_NAME; remove it or correct its owner, then run setup again"
     chown "$USER_NAME:$ACCOUNT" .
     chmod 2750 .
   )
@@ -151,7 +152,12 @@ do_source_account() {
   # without membership in the group the kernel drops the setgid bit.
   run usermod -aG "$ACCOUNT" "$USER_NAME"
 
-  run mkdir -p "$EXPORT_ROOT"
+  # Created as the server user: the folder lies in its tree and starts as its own.
+  if [[ "$(id -u)" == 0 ]]; then
+    run runuser -u "$USER_NAME" -- mkdir -p "$EXPORT_ROOT"
+  else
+    run mkdir -p "$EXPORT_ROOT"
+  fi
   hand_over_export_root
   ensure_ancestors_traversable "$EXPORT_ROOT"
 

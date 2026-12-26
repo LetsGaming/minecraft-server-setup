@@ -201,6 +201,24 @@ test_source_account_refuses_an_export_folder_inside_a_folder_of_another_user() {
   assert_not_logged "useradd" "before any change"
 }
 
+test_source_account_refuses_an_existing_export_folder_of_another_owner() {
+  setup
+  stub_account_tools
+  local sudo_bin
+  sudo_bin="$(PATH="${PATH#"$T/bin:"}" command -v sudo || true)"
+  if [[ -z "$sudo_bin" ]] || ! "$sudo_bin" -n true 2> /dev/null; then
+    skip "foreign export folder" "needs passwordless sudo"
+    return 0
+  fi
+  mkdir -p "$T/state-dir/export"
+  "$sudo_bin" -n chown root:root "$T/state-dir/export"
+  helper source-account --user "$(id -un)" --export-root "$T/state-dir/export"
+  "$sudo_bin" -n chown "$(id -un)" "$T/state-dir/export"
+  assert_nonzero "$RC" "a folder somebody else owns is not handed over"
+  assert_contains "$OUT" "does not belong to" "and says why"
+  assert_not_logged "chown $(id -un):mcsync" "nothing changes owner"
+}
+
 # ── mirror.sh ────────────────────────────────────────────────────────────────
 
 mirror_run() { OUT="$(cd "$T" && bash "$MIRROR_SH" "$@" 2>&1 < /dev/null)"; RC=$?; }
