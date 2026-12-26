@@ -18,17 +18,23 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/common.sh
 source "$HERE/../lib/common.sh"
 
+usage_die() { echo "[mirror] ERROR: $* (see pull.sh --help); nothing was done" >&2; exit 64; }
+
 MODE=pull
 FORCE=0
 DRY_RUN=0
 while (($#)); do
   case "$1" in
-    --scripts-dir) MIRROR_SCRIPTS_DIR="$2"; shift 2 ;;
+    --scripts-dir)
+      [[ $# -ge 2 && "$2" != --* ]] || usage_die "$1 needs a value"
+      MIRROR_SCRIPTS_DIR="$2"
+      shift 2
+      ;;
     --recover) MODE=recover; shift ;;
     --force) FORCE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h | --help) sed -n '2,16p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "unknown argument: $1" >&2; exit 2 ;;
+    *) usage_die "unknown argument: $1" ;;
   esac
 done
 
@@ -66,7 +72,7 @@ validate_config() {
   mkdir -p "$CACHE" "$INCOMING" "$FAILED"
   [[ "$(stat -c %d "$SYNC_ROOT")" == "$(stat -c %d "$SERVER_DIR")" ]] ||
     mirror_die "$EX_CONFIG" "the sync folder and the server folder must be on the same filesystem so the swap is a rename"
-  [[ -f "$WORLD/level.dat" ]] || mirror_die "$EX_CONFIG" "no level.dat in $WORLD; create the creative world first (mirror.sh setup target --prepare)"
+  [[ -f "$WORLD/level.dat" ]] || mirror_die "$EX_CONFIG" "no level.dat in $WORLD; create the creative world first (mirror.sh prepare)"
 }
 
 ssh_cmd() {

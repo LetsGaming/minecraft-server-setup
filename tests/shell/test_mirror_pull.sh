@@ -613,4 +613,16 @@ test_old_rejected_snapshots_are_pruned_even_when_the_run_fails() {
   assert_eq "r4 " "$(ls "$failed" | tr '\n' ' ')" "one older than 7 days goes too"
 }
 
+test_the_pull_job_refuses_an_unknown_argument_and_a_missing_value() {
+  pull_setup || return 0
+  run_job tgt "$PULL_SH" --dryrun
+  assert_rc 64 "$RC" "a usage error"
+  assert_contains "$OUT" "--dryrun" "names the argument"
+  assert_contains "$OUT" "pull.sh --help" "and points to the help"
+  assert_eq "" "$(calls)" "the server was not touched"
+  OUT="$(bash "$PULL_SH" --scripts-dir 2>&1)"; RC=$?
+  assert_rc 64 "$RC" "a missing value is a usage error too"
+  assert_contains "$OUT" "--scripts-dir needs a value" "and is named"
+}
+
 run_tests

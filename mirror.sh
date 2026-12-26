@@ -18,6 +18,8 @@ else
 fi
 # shellcheck source=src/mirror/lib/config.sh
 source "$CODE_DIR/lib/config.sh"
+# shellcheck source=src/mirror/lib/rules.sh
+source "$CODE_DIR/lib/rules.sh"
 
 usage() {
   cat <<'EOF'
@@ -48,6 +50,9 @@ EOF
 
 die() { echo "[mirror] ERROR: $*" >&2; exit 1; }
 say() { echo "[mirror] $*"; }
+usage_die() { echo "[mirror] ERROR: $* (see mirror.sh --help); nothing was done" >&2; exit 64; }
+# A following option is not a value: it would otherwise be swallowed.
+need_value() { [[ $# -ge 2 && "$2" != --* ]] || usage_die "$1 needs a value"; }
 
 COMMAND="${1:-help}"
 [[ $# -gt 0 ]] && shift
@@ -55,6 +60,7 @@ case "$COMMAND" in help | -h | --help) usage; exit 0 ;; esac
 
 ROLE_ARG=""
 if [[ "$COMMAND" == setup ]]; then
+  case "${1:-}" in -h | --help) usage; exit 0 ;; esac
   ROLE_ARG="${1:-}"
   [[ "$ROLE_ARG" == source || "$ROLE_ARG" == target ]] || die "setup needs a role: source or target"
   shift
@@ -65,30 +71,37 @@ O_SOURCE_MODE="" O_DIMS="" O_EXPORT_AT="" O_SOURCE="" O_SSH_PORT="" O_PULL_AT=""
 O_EXTRAS="" O_SYNC_MODS="" O_NO_PERMS=false O_FROM="" O_KEY="" O_HOST="" O_FINGERPRINT="" O_SEED="" O_FORCE=false
 PASS_ARGS=()
 while (($#)); do
+  # export and pull hand everything but the instance to the job, which checks it.
+  if [[ "$COMMAND" == export || "$COMMAND" == pull ]] && [[ "$1" != --scripts-dir && "$1" != --instance ]]; then
+    PASS_ARGS+=("$1")
+    shift
+    continue
+  fi
   case "$1" in
-    --scripts-dir) SCRIPTS_DIR="$2"; shift 2 ;;
-    --instance) INSTANCE_ARG="$2"; shift 2 ;;
-    --dry-run) DRY_RUN=true; PASS_ARGS+=("$1"); shift ;;
+    --scripts-dir) need_value "$@"; SCRIPTS_DIR="$2"; shift 2 ;;
+    --instance) need_value "$@"; INSTANCE_ARG="$2"; shift 2 ;;
+    --dry-run) DRY_RUN=true; shift ;;
     --purge) PURGE=true; shift ;;
-    --source-mode) O_SOURCE_MODE="$2"; shift 2 ;;
-    --dims) O_DIMS="$2"; shift 2 ;;
-    --export-at) O_EXPORT_AT="$2"; shift 2 ;;
-    --source) O_SOURCE="$2"; shift 2 ;;
-    --ssh-port) O_SSH_PORT="$2"; shift 2 ;;
-    --pull-at) O_PULL_AT="$2"; shift 2 ;;
-    --parity) O_PARITY="$2"; shift 2 ;;
-    --bwlimit) O_BWLIMIT="$2"; shift 2 ;;
-    --extras) O_EXTRAS="$2"; shift 2 ;;
+    --source-mode) need_value "$@"; O_SOURCE_MODE="$2"; shift 2 ;;
+    --dims) need_value "$@"; O_DIMS="$2"; shift 2 ;;
+    --export-at) need_value "$@"; O_EXPORT_AT="$2"; shift 2 ;;
+    --source) need_value "$@"; O_SOURCE="$2"; shift 2 ;;
+    --ssh-port) need_value "$@"; O_SSH_PORT="$2"; shift 2 ;;
+    --pull-at) need_value "$@"; O_PULL_AT="$2"; shift 2 ;;
+    --parity) need_value "$@"; O_PARITY="$2"; shift 2 ;;
+    --bwlimit) need_value "$@"; O_BWLIMIT="$2"; shift 2 ;;
+    --extras) need_value "$@"; O_EXTRAS="$2"; shift 2 ;;
     --homes) O_EXTRAS="modplayerdata essentialcommands"; shift ;;
     --sync-mods) O_SYNC_MODS=true; shift ;;
     --no-permissions) O_NO_PERMS=true; shift ;;
-    --from) O_FROM="$2"; shift 2 ;;
-    --key) O_KEY="$2"; shift 2 ;;
-    --host) O_HOST="$2"; shift 2 ;;
-    --fingerprint) O_FINGERPRINT="$2"; shift 2 ;;
-    --seed) O_SEED="$2"; shift 2 ;;
-    --force) O_FORCE=true; PASS_ARGS+=("$1"); shift ;;
-    *) PASS_ARGS+=("$1"); shift ;;
+    --from) need_value "$@"; O_FROM="$2"; shift 2 ;;
+    --key) need_value "$@"; O_KEY="$2"; shift 2 ;;
+    --host) need_value "$@"; O_HOST="$2"; shift 2 ;;
+    --fingerprint) need_value "$@"; O_FINGERPRINT="$2"; shift 2 ;;
+    --seed) need_value "$@"; O_SEED="$2"; shift 2 ;;
+    --force) O_FORCE=true; shift ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage_die "unknown argument for $COMMAND: $1" ;;
   esac
 done
 
@@ -130,12 +143,10 @@ cfg_or() { local v; v="$(cfg "$1")"; printf '%s' "${v:-$2}"; }
 
 valid_time() { [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
 
-# World folders that hold this server's own state are never mirrored (same list as
-# src/mirror/lib/common.sh).
 valid_extras() {
-  local x deny='^(dimensions|players|playerdata|advancements|stats|data|datapacks|region|entities|poi|dimensional-inventories|level\.dat.*|session\.lock|\.|\.\.)$'
+  local x
   for x in $1; do
-    [[ "$x" =~ ^[A-Za-z0-9_.-]+$ && ! "$x" =~ $deny ]] || die "--extras may only list plain world folder names that are not server state (got $x)"
+    [[ "$x" =~ ^[A-Za-z0-9_.-]+$ && ! "$x" =~ $MIRROR_EXTRAS_DENY ]] || die "--extras may only list plain world folder names that are not server state (got $x)"
   done
 }
 
@@ -182,7 +193,7 @@ install_timer() { # suffix description script calendar log persistent delay -- e
 
 warn_worldgen_mods() {
   local mods
-  mods="$(find "$SERVER_PATH/mods" -maxdepth 1 -type f -name '*.jar' -printf '%f\n' 2> /dev/null | grep -iE "$(cfg_or MIRROR_WORLDGEN_MODS 'c2me|terralith|tectonic|lithostitched|nullscape|incendium|biomesoplenty|worldgen')" | paste -sd ' ' -)" || true
+  mods="$(find "$SERVER_PATH/mods" -maxdepth 1 -type f -name '*.jar' -printf '%f\n' 2> /dev/null | grep -iE "$(cfg_or MIRROR_WORLDGEN_MODS "$MIRROR_DEFAULT_WORLDGEN_MODS")" | paste -sd ' ' -)" || true
   if [[ -n "$mods" ]]; then
     say "NOTE: mods that change world generation are installed here: $mods"
     say "      Chunks generated later only match the other server when both run the same ones."
@@ -226,9 +237,7 @@ cmd_setup_source() {
 # cover, so this server's backups leave them out.
 mirrored_chunk_dirs() {
   local level dim d out=""
-  level="$(sed -n 's/^level-name=//p' "$SERVER_PATH/server.properties" 2> /dev/null | tail -n 1 | tr -d '')"
-  level="${level:-world}"
-  [[ "$level" =~ ^[A-Za-z0-9._-]+$ && "$level" != .. ]] || return 0
+  level="$(mirror_read_level_name "$SERVER_PATH")" || return 0
   for dim in $(cfg_or MIRROR_DIMS minecraft/overworld); do
     [[ "$dim" =~ ^minecraft/(overworld|the_nether|the_end)$ ]] || continue
     for d in region entities poi; do out+="${out:+ }$level/dimensions/$dim/$d"; done
@@ -244,7 +253,7 @@ cmd_setup_target() {
   remote="${host:+mcsync@$host}"
   remote="${remote:-$(cfg MIRROR_REMOTE)}"
   [[ -n "$remote" ]] || die "pass --source HOST (the survival server)"
-  [[ "$remote" =~ ^mcsync@[A-Za-z0-9._:-]+$ ]] || die "the source host may only contain letters, digits and . _ : -"
+  [[ "$remote" == mcsync@* && "${remote#mcsync@}" =~ $MIRROR_HOST_RE ]] || die "the source host may only contain letters, digits and . _ : -"
   port="${O_SSH_PORT:-$(cfg_or MIRROR_SSH_PORT 22)}"
   at="${O_PULL_AT:-$(cfg_or MIRROR_PULL_AT 05:15)}"
   parity="${O_PARITY:-$(cfg_or MIRROR_PARITY warn)}"
@@ -301,7 +310,7 @@ cmd_authorize() {
 
 cmd_pin_host() {
   [[ -n "$O_HOST" ]] || die "pin-host needs --host HOST"
-  [[ "$O_HOST" =~ ^[A-Za-z0-9._:-]+$ ]] || die "the host may only contain letters, digits and . _ : -"
+  [[ "$O_HOST" =~ $MIRROR_HOST_RE ]] || die "the host may only contain letters, digits and . _ : -"
   local port tmp fp
   port="$(cfg_or MIRROR_SSH_PORT 22)"
   command -v ssh-keyscan > /dev/null 2>&1 || die "ssh-keyscan is not installed"
@@ -335,7 +344,7 @@ cmd_status() {
       say "dimensions: $(cfg_or MIRROR_DIMS minecraft/overworld), mode: $(cfg_or MIRROR_SOURCE_MODE live)"
       say "extra folders: $(cfg_or MIRROR_EXTRAS none), mods in snapshots: $(cfg_or MIRROR_EXPORT_MODS true)"
       m="$EXPORT_ROOT/LATEST"
-      if [[ -f "$m" ]]; then say "latest snapshot: $(mirror_manifest "$m" snapshot) ($(mirror_manifest "$m" files) files, $(( $(mirror_manifest "$m" bytes) / 1048576 )) MiB)"; else say "latest snapshot: none yet"; fi
+      if [[ -f "$m" ]]; then say "latest snapshot: $(mirror_manifest_get snapshot "$m") ($(mirror_manifest_get files "$m") files, $(( $(mirror_manifest_get bytes "$m") / 1048576 )) MiB)"; else say "latest snapshot: none yet"; fi
       ;;
     target)
       say "source:    $(cfg MIRROR_REMOTE)"
@@ -346,19 +355,19 @@ cmd_status() {
   systemctl list-timers --all --no-legend "$INSTANCE_NAME-mirror-*" 2> /dev/null | sed 's/^/timer:     /' || true
 }
 
-mirror_manifest() { awk -F= -v k="$2" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$1" 2> /dev/null; }
-
 DOCTOR_FAIL=0
 report() { printf '[%s] %s: %s\n' "$1" "$2" "$3"; [[ "$1" != FAIL ]] || DOCTOR_FAIL=1; }
 
 cmd_doctor() {
-  local role age created m unit
+  local role age max_age created m unit level
   if [[ "$(cfg_or MIRROR_ENABLED false)" != true ]]; then
     report SKIP mirror "not configured for $INSTANCE_NAME"
     return 0
   fi
   role="$(cfg MIRROR_ROLE)"
   report OK mirror "enabled as $role"
+  max_age="$(cfg MIRROR_MAX_SNAPSHOT_AGE_H)"
+  [[ "$max_age" =~ ^[0-9]+$ ]] || max_age="$MIRROR_DEFAULT_MAX_SNAPSHOT_AGE_H"
   unit="$INSTANCE_NAME-mirror-$([[ "$role" == source ]] && echo export || echo pull).timer"
   if [[ "$(systemctl is-enabled "$unit" 2> /dev/null)" == enabled ]]; then report OK timer "$unit is enabled"; else report FAIL timer "$unit is not enabled; run mirror.sh setup $role again"; fi
   case "$role" in
@@ -367,9 +376,9 @@ cmd_doctor() {
       if [[ ! -f "$m" ]]; then
         report WARN snapshot "no snapshot yet (run mirror.sh export once)"
       else
-        created="$(mirror_manifest "$m" created_epoch)"
+        created="$(mirror_manifest_get created_epoch "$m")"
         age=$((($(date +%s) - ${created:-0}) / 3600))
-        if ((age > 30)); then report FAIL snapshot "the newest snapshot is ${age}h old; is $unit running?"; else report OK snapshot "newest snapshot is ${age}h old"; fi
+        if ((age > max_age)); then report FAIL snapshot "the newest snapshot is ${age}h old; is $unit running?"; else report OK snapshot "newest snapshot is ${age}h old"; fi
       fi
       [[ ! -e "$EXPORT_ROOT/.save-off-active" ]] || report FAIL save-off "a save-off window is marked active; run: bash $MIRROR_HOME/bin/export.sh --scripts-dir $SCRIPTS_DIR --ensure-save-on"
       getent passwd mcsync > /dev/null 2>&1 && report OK account "the read-only account mcsync exists" || report FAIL account "the mcsync account is missing; run mirror.sh setup source"
@@ -381,12 +390,12 @@ cmd_doctor() {
       if sudo -n -l "$(command -v systemctl)" stop "$INSTANCE_NAME.service" > /dev/null 2>&1; then report OK sudo "may stop and start $INSTANCE_NAME.service"; else report FAIL sudo "no sudoers rule for stop/start; run mirror.sh setup target"; fi
       if [[ -f "$SYNC_ROOT/APPLIED" ]]; then
         age=$((($(date +%s) - $(stat -c %Y "$SYNC_ROOT/APPLIED")) / 3600))
-        if ((age > 30)); then report WARN applied "the last applied snapshot is ${age}h old"; else report OK applied "last applied ${age}h ago ($(cat "$SYNC_ROOT/APPLIED"))"; fi
+        if ((age > max_age)); then report WARN applied "the last applied snapshot is ${age}h old"; else report OK applied "last applied ${age}h ago ($(cat "$SYNC_ROOT/APPLIED"))"; fi
       else
         report WARN applied "no snapshot applied yet"
       fi
       local bytes margin avail rollback
-      bytes="$(mirror_manifest "$SYNC_ROOT/LATEST.remote" bytes 2> /dev/null || true)"
+      bytes="$(mirror_manifest_get bytes "$SYNC_ROOT/LATEST.remote" 2> /dev/null || true)"
       if [[ "$bytes" =~ ^[1-9][0-9]{0,14}$ ]]; then
         margin="$(cfg_or MIRROR_SPACE_MARGIN_MB 1024)"
         avail="$(df -B1 --output=avail "$SYNC_ROOT" | tail -n 1 | tr -d ' ')"
@@ -399,7 +408,13 @@ cmd_doctor() {
       fi
       [[ ! -e "$SYNC_ROOT/cache/.INCOMPLETE" ]] || report WARN cache "the last transfer did not complete; the next run resumes it"
       [[ ! -e "$SYNC_ROOT/SWAP_IN_PROGRESS" ]] || report FAIL swap "a swap was interrupted; run: bash $MIRROR_HOME/bin/pull.sh --scripts-dir $SCRIPTS_DIR --recover"
-      [[ -d "$SERVER_PATH/world/dimensions/fabricplots/plots" ]] && report OK plots "the plot dimension exists" || report WARN plots "no plot dimension yet (it appears after the first start with FabricPlots)"
+      if ! level="$(mirror_read_level_name "$SERVER_PATH")"; then
+        report FAIL plots "unsupported level-name '$level'; set a plain folder name in $SERVER_PATH/server.properties"
+      elif [[ -d "$SERVER_PATH/$level/dimensions/fabricplots/plots" ]]; then
+        report OK plots "the plot dimension exists"
+      else
+        report WARN plots "no plot dimension yet (it appears after the first start with FabricPlots)"
+      fi
       ;;
     *) report FAIL mirror "MIRROR_ROLE is '$role'; expected source or target" ;;
   esac
@@ -436,9 +451,9 @@ cmd_test() {
   # shellcheck disable=SC2086
   if timeout 20 ssh -n ${opts/$kh/$tmp/known_hosts_bogus} "$remote" true > /dev/null 2>&1; then bad "a wrong host key was accepted"; else ok "a host key other than the pinned one is refused"; fi
   if rsync -t -e "ssh $opts" "$remote:LATEST" "$tmp/LATEST" > /dev/null 2>&1; then
-    ok "a snapshot is published: $(mirror_manifest "$tmp/LATEST" snapshot)"
-    echo "       source: mc $(mirror_manifest "$tmp/LATEST" mc_version), loader $(mirror_manifest "$tmp/LATEST" loader), seed $(mirror_manifest "$tmp/LATEST" level_seed)"
-    echo "       worldgen mods there: $(mirror_manifest "$tmp/LATEST" worldgen_mods)"
+    ok "a snapshot is published: $(mirror_manifest_get snapshot "$tmp/LATEST")"
+    echo "       source: mc $(mirror_manifest_get mc_version "$tmp/LATEST"), loader $(mirror_manifest_get loader "$tmp/LATEST"), seed $(mirror_manifest_get level_seed "$tmp/LATEST")"
+    echo "       worldgen mods there: $(mirror_manifest_get worldgen_mods "$tmp/LATEST")"
   else
     echo "[WARN] no snapshot published yet (run mirror.sh export on the survival server)"
   fi

@@ -15,13 +15,19 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/common.sh
 source "$HERE/../lib/common.sh"
 
+usage_die() { echo "[mirror] ERROR: $* (see export.sh --help); nothing was done" >&2; exit 64; }
+
 MODE=run
 while (($#)); do
   case "$1" in
-    --scripts-dir) MIRROR_SCRIPTS_DIR="$2"; shift 2 ;;
+    --scripts-dir)
+      [[ $# -ge 2 && "$2" != --* ]] || usage_die "$1 needs a value"
+      MIRROR_SCRIPTS_DIR="$2"
+      shift 2
+      ;;
     --ensure-save-on) MODE=ensure-save-on; shift ;;
     -h | --help) sed -n '2,12p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "unknown argument: $1" >&2; exit 2 ;;
+    *) usage_die "unknown argument: $1" ;;
   esac
 done
 

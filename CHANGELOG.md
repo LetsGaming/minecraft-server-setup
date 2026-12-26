@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `mirror.sh` uses the same rules as the nightly jobs: `doctor` looks for the plots in the world named by `level-name` and honours `MIRROR_MAX_SNAPSHOT_AGE_H`, setup also reports `buildlimit` mods, and `prepare` refuses a world name the pull could not use.
+- A mistyped option to `mirror.sh` (for example `--dryrun` on `uninstall`) was silently ignored and the command ran for real. It now stops with exit 64 and names the option.
 - A hand-run `mirror.sh prepare` respects `MIRROR.PERMISSIONS: false`: setup writes the setting to `variables.txt` as `MIRROR_PERMISSIONS`. An existing install gets the line the next time setup writes that file.
 - An interrupted or rejected mirror sync no longer starts the server on a half-restored world and no longer moves folders under a server that did not stop. Each recovery uses its own folder; when a move fails the journal is kept, the server stays stopped and the message names the recover command. The export keeps the "saving is off" marker when a running server does not answer.
 - After a failed stop, a later mirror sync no longer starts a server that you stopped on purpose.

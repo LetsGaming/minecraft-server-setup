@@ -264,4 +264,16 @@ test_a_running_server_that_does_not_answer_keeps_the_save_off_marker() {
   assert_eq "" "$(snapshot_dir src)" "nothing is published"
 }
 
+test_the_export_job_refuses_an_unknown_argument_and_a_missing_value() {
+  mirror_setup || return 0
+  run_job src "$EXPORT_SH" --frobnicate
+  assert_rc 64 "$RC" "a usage error"
+  assert_contains "$OUT" "--frobnicate" "names the argument"
+  assert_contains "$OUT" "export.sh --help" "and points to the help"
+  assert_eq "" "$(snapshot_dir src)" "nothing was exported"
+  OUT="$(bash "$EXPORT_SH" --scripts-dir 2>&1)"; RC=$?
+  assert_rc 64 "$RC" "a missing value is a usage error too"
+  assert_contains "$OUT" "--scripts-dir needs a value" "and is named"
+}
+
 run_tests

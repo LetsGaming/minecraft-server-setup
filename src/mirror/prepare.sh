@@ -19,6 +19,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "$HERE/lib/config.sh" ]]; then LIB="$HERE/lib"; else LIB="$HERE/src/mirror/lib"; fi
 # shellcheck source=lib/config.sh
 source "$LIB/config.sh"
+# shellcheck source=lib/rules.sh
+source "$LIB/rules.sh"
 
 SCRIPTS_DIR="" SEED="" FORCE=false DRY_RUN=false PERMISSIONS=true
 while (($#)); do
@@ -76,8 +78,8 @@ var_set() {
 if systemctl is-active --quiet "$INSTANCE_NAME.service" 2> /dev/null && ! $DRY_RUN; then
   die "$INSTANCE_NAME is running; stop it first (prepare edits server.properties and the mods)"
 fi
-WORLD="$SERVER_PATH/$(sed -n 's/^level-name=//p' "$PROPS" | tail -n 1 | tr -d '\r')"
-[[ "$WORLD" != "$SERVER_PATH/" ]] || WORLD="$SERVER_PATH/world"
+LEVEL="$(mirror_read_level_name "$SERVER_PATH")" || die "unsupported level-name '$LEVEL'; set a plain folder name in $PROPS"
+WORLD="$SERVER_PATH/$LEVEL"
 NEW_WORLD=true
 if [[ -f "$WORLD/level.dat" ]]; then
   NEW_WORLD=false

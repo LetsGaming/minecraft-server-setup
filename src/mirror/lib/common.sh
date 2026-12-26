@@ -10,6 +10,9 @@
 # Needs MIRROR_SCRIPTS_DIR (the instance's deployed scripts folder) in the
 # environment before mirror_load runs.
 
+# shellcheck source=rules.sh
+source "$(dirname "${BASH_SOURCE[0]}")/rules.sh"
+
 EX_STALE=65
 EX_UNAVAILABLE=69
 EX_NOSPACE=73
@@ -48,10 +51,10 @@ mirror_load() {
   MIRROR_RSYNC_TIMEOUT="${MIRROR_RSYNC_TIMEOUT:-600}"
   MIRROR_RETRIES="${MIRROR_RETRIES:-3}"
   MIRROR_RETRY_DELAY="${MIRROR_RETRY_DELAY:-120}"
-  MIRROR_MAX_SNAPSHOT_AGE_H="${MIRROR_MAX_SNAPSHOT_AGE_H:-30}"
+  MIRROR_MAX_SNAPSHOT_AGE_H="${MIRROR_MAX_SNAPSHOT_AGE_H:-$MIRROR_DEFAULT_MAX_SNAPSHOT_AGE_H}"
   MIRROR_REQUIRE_SAME_VERSION="${MIRROR_REQUIRE_SAME_VERSION:-true}"
   MIRROR_PARITY="${MIRROR_PARITY:-warn}"
-  MIRROR_WORLDGEN_MODS="${MIRROR_WORLDGEN_MODS:-c2me|terralith|tectonic|lithostitched|nullscape|incendium|biomesoplenty|buildlimit|worldgen}"
+  MIRROR_WORLDGEN_MODS="${MIRROR_WORLDGEN_MODS:-$MIRROR_DEFAULT_WORLDGEN_MODS}"
   MIRROR_MIN_REGION_RATIO_PCT="${MIRROR_MIN_REGION_RATIO_PCT:-50}"
   # 0 means no cap on the snapshot size; a region file is never legitimately near 2 GiB.
   MIRROR_MAX_SNAPSHOT_GB="${MIRROR_MAX_SNAPSHOT_GB:-0}"
@@ -106,10 +109,6 @@ mirror_require() {
   [[ "$MIRROR_ROLE" == "$1" ]] || mirror_die "$EX_CONFIG" "this job needs MIRROR_ROLE=$1, but $INSTANCE_NAME is '${MIRROR_ROLE:-unset}'"
 }
 
-# Names under the world folder that are never mirrored: they hold this server's
-# own state (inventories, advancements, level data, the dimensions themselves).
-MIRROR_EXTRAS_DENY='^(dimensions|players|playerdata|advancements|stats|data|datapacks|region|entities|poi|dimensional-inventories|level\.dat.*|session\.lock|\.|\.\.)$'
-
 mirror_validate_extras() {
   local x
   for x in $MIRROR_EXTRAS; do
@@ -137,9 +136,7 @@ mirror_notify() {
 
 mirror_level_name() {
   local name
-  name="$(sed -n 's/^level-name=//p' "$SERVER_DIR/server.properties" 2> /dev/null | tail -n 1 | tr -d '\r')"
-  name="${name:-world}"
-  [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != ".." ]] || mirror_die "$EX_CONFIG" "unsupported level-name: $name"
+  name="$(mirror_read_level_name "$SERVER_DIR")" || mirror_die "$EX_CONFIG" "unsupported level-name: $name"
   printf '%s\n' "$name"
 }
 
@@ -182,8 +179,6 @@ mirror_worldgen_mods() {
   list="$(find "$SERVER_DIR/mods" -maxdepth 1 -type f -name '*.jar' -printf '%f\n' 2> /dev/null | grep -iE "$MIRROR_WORLDGEN_MODS" | sort | paste -sd '|' -)" || true
   printf '%s\n' "${list:-none}"
 }
-
-mirror_manifest_get() { awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$2" 2> /dev/null; }
 
 # "<files> <bytes>" for region files below the given directories; leftovers in
 # .rsync-partial must not count or verification never passes.

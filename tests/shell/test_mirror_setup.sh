@@ -530,4 +530,134 @@ JS
   assert_contains "$OUT" "C2ME is disabled" "and the output says so"
 }
 
+# ── arguments ───────────────────────────────────────────────────────────────
+
+test_an_unknown_argument_stops_every_command_before_it_does_anything() {
+  setup
+  inst src source
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  local before cmd
+  before="$(cat "$T/src/scripts/common/variables.txt")"
+  : > "$SHIM_LOG"
+  for cmd in "setup source" "setup target" uninstall prepare authorize fingerprint pin-host test status doctor; do
+    # shellcheck disable=SC2086
+    mirror_run $cmd --scripts-dir "$T/src/scripts" --dryrun
+    assert_rc 64 "$RC" "$cmd refuses an unknown argument"
+    assert_contains "$OUT" "--dryrun" "$cmd names it"
+    assert_contains "$OUT" "mirror.sh --help" "$cmd points to the help"
+  done
+  assert_exists "$T/units/src-mirror-export.timer" "a mistyped --dry-run on uninstall removed nothing"
+  assert_eq "$before" "$(cat "$T/src/scripts/common/variables.txt")" "the settings are unchanged"
+  assert_not_logged "root_helper.sh" "no privileged step ran"
+}
+
+test_an_option_without_its_value_is_named_and_nothing_is_done() {
+  setup
+  inst tgt target
+  local before opt
+  before="$(cat "$T/tgt/scripts/common/variables.txt")"
+  for opt in --scripts-dir --instance --source-mode --dims --export-at --source --ssh-port --pull-at --parity --bwlimit --extras --from --key --host --fingerprint --seed; do
+    mirror_run status --scripts-dir "$T/tgt/scripts" "$opt"
+    assert_rc 64 "$RC" "$opt without a value is a usage error"
+    assert_contains "$OUT" "$opt needs a value" "$opt is named"
+  done
+  mirror_run setup target --scripts-dir "$T/tgt/scripts" --source h --extras --dry-run
+  assert_rc 64 "$RC" "the next option is not taken as a value"
+  assert_eq "$before" "$(cat "$T/tgt/scripts/common/variables.txt")" "nothing was written"
+}
+
+test_help_after_a_command_shows_the_help_and_runs_nothing() {
+  setup
+  inst src source
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  mirror_run uninstall --scripts-dir "$T/src/scripts" --help
+  assert_rc 0 "$RC" "help"
+  assert_contains "$OUT" "Usage: mirror.sh" "the usage is shown"
+  assert_exists "$T/units/src-mirror-export.timer" "and nothing was uninstalled"
+  mirror_run setup --help
+  assert_rc 0 "$RC" "setup --help works without a role"
+  assert_contains "$OUT" "Usage: mirror.sh" "with the usage"
+}
+
+test_export_and_pull_pass_unknown_arguments_to_the_job_which_refuses_them() {
+  setup
+  inst src source
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  local arg
+  for arg in --frobnicate --purge --seed; do
+    mirror_run export --scripts-dir "$T/src/scripts" "$arg"
+    assert_rc 64 "$RC" "export refuses $arg"
+    assert_contains "$OUT" "$arg" "and names it"
+    assert_contains "$OUT" "export.sh --help" "and points to the job's help"
+  done
+}
+
+test_the_argument_forms_of_the_guided_setup_are_accepted() {
+  setup
+  inst tgt target
+  mirror_run setup target --scripts-dir "$T/tgt/scripts" --source survival.example --sync-mods --homes --dry-run
+  assert_rc 0 "$RC" "setup target"
+  mirror_run setup target --scripts-dir "$T/tgt/scripts" --source survival.example
+  mirror_run prepare --scripts-dir "$T/tgt/scripts" --seed -5 --no-permissions --force --dry-run
+  assert_not_contains "$OUT" "unknown argument" "prepare takes its options"
+}
+
+# ── rules shared with the jobs ──────────────────────────────────────────────
+
+test_setup_names_the_same_worldgen_mods_as_the_jobs() {
+  setup
+  inst src source
+  touch "$T/src/server/mods/buildlimit-1.0.jar"
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  assert_contains "$OUT" "buildlimit-1.0.jar" "a mod the pull treats as worldgen is reported"
+}
+
+test_doctor_uses_the_configured_maximum_snapshot_age() {
+  setup
+  inst src source
+  inst tgt target
+  mirror_set "$T/src" MIRROR_ENABLED true
+  mirror_set "$T/src" MIRROR_ROLE source
+  mirror_set "$T/tgt" MIRROR_ENABLED true
+  mirror_set "$T/tgt" MIRROR_ROLE target
+  mkdir -p "$T/mirror/src/export" "$T/mirror/tgt/sync"
+  echo "created_epoch=$(($(date +%s) - 40 * 3600))" > "$T/mirror/src/export/LATEST"
+  echo stamp > "$T/mirror/tgt/sync/APPLIED"
+  touch -d "40 hours ago" "$T/mirror/tgt/sync/APPLIED"
+  mirror_run doctor --scripts-dir "$T/src/scripts"
+  assert_contains "$OUT" "[FAIL] snapshot" "40 hours is too old by default"
+  mirror_set "$T/src" MIRROR_MAX_SNAPSHOT_AGE_H 48
+  mirror_set "$T/tgt" MIRROR_MAX_SNAPSHOT_AGE_H 48
+  mirror_run doctor --scripts-dir "$T/src/scripts"
+  assert_contains "$OUT" "[OK] snapshot" "and fine with a limit of 48"
+  mirror_run doctor --scripts-dir "$T/tgt/scripts"
+  assert_contains "$OUT" "[OK] applied" "the applied snapshot follows the same limit"
+}
+
+test_doctor_looks_for_the_plots_in_the_configured_world() {
+  setup
+  mk_instance tgt target
+  sed -i 's/^level-name=.*/level-name=creative/' "$T/tgt/server/server.properties"
+  mkdir -p "$T/tgt/server/creative/dimensions/fabricplots/plots"
+  mirror_run doctor --scripts-dir "$T/tgt/scripts"
+  assert_contains "$OUT" "[OK] plots" "found under level-name"
+}
+
+test_the_installed_mirror_has_the_shared_rules() {
+  setup
+  inst src source
+  mirror_run setup source --scripts-dir "$T/src/scripts"
+  assert_exists "$T/mirror/lib/rules.sh" "copied with the library"
+  OUT="$(bash "$T/mirror/mirror.sh" status --scripts-dir "$T/src/scripts" 2>&1)"; RC=$?
+  assert_rc 0 "$RC" "the installed copy runs on its own"
+}
+
+test_prepare_refuses_a_level_name_the_jobs_cannot_use() {
+  prep_setup || { skip "prepare" "node is not available"; return 0; }
+  echo 'level-name=../elsewhere' >> "$T/tgt/server/server.properties"
+  prepare --seed 9
+  assert_nonzero "$RC" "refused"
+  assert_contains "$OUT" "level-name" "and says which setting to change"
+}
+
 run_tests
