@@ -380,6 +380,29 @@ test_without_a_terminal_a_file_and_y_are_required() {
   assert_file_content "$T/server/world/level.dat" current "world untouched"
 }
 
+test_a_restore_without_a_terminal_keeps_the_current_api_config() {
+  setup
+  use_install_layout
+  config_archive
+  mkdir -p "$R/services/api-server"
+  echo '{"apiKey":"rotated"}' > "$R/services/api-server/api-server-config.json"
+  run_in_layout "$RESTORE" --archive --file minecraft_backup_c.tar.zst --y
+  assert_rc 0 "$RC" "restore succeeds"
+  assert_file_content "$R/services/api-server/api-server-config.json" '{"apiKey":"rotated"}' "the current config stays"
+  assert_contains "$OUT" "--with-api-config" "says how to put the archived one back"
+}
+
+test_the_archived_api_config_replaces_the_current_one_with_the_flag() {
+  setup
+  use_install_layout
+  config_archive
+  mkdir -p "$R/services/api-server"
+  echo '{"apiKey":"rotated"}' > "$R/services/api-server/api-server-config.json"
+  run_in_layout "$RESTORE" --archive --file minecraft_backup_c.tar.zst --y --with-api-config
+  assert_rc 0 "$RC" "restore succeeds"
+  assert_file_content "$R/services/api-server/api-server-config.json" '{"apiKey":"restored"}' "the archived config is in place"
+}
+
 test_scripts_and_units_flags_are_refused_without_a_terminal() {
   setup
   make_archive "$T/backups/hourly/minecraft_backup_a.tar.zst" restored

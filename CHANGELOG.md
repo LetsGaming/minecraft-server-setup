@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING:** `prune-chunks.js --apply` refuses to delete when a player file or the forced-chunk file cannot be read (error `player_data_unreadable` or `forced_chunks_unreadable`), because the protection around them would be missing. `--allow-unreadable` deletes anyway.
+- **BREAKING:** A restore run without a terminal keeps the current `api-server-config.json` and its API key. `--with-api-config` puts the archived one back.
+
 ## [5.1.0] - 2026-12-26
 
 Items marked **BREAKING** change behaviour that scripts, cron jobs or the API wrapper may rely on.

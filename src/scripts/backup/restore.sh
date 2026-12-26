@@ -20,6 +20,7 @@ RELATIVE_TIME=""
 FROM_ARCHIVE=false
 INSTALL_UNITS=false
 WITH_SCRIPTS=false
+WITH_API_CONFIG=false
 DISCARD_OLD=false
 SYSTEMD_UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 
@@ -39,6 +40,8 @@ print_help() {
     echo "                        an interactive confirmation, and skipped when run non-interactively."
     echo "  --with-scripts        Also put back the management scripts stored in an archive"
     echo "                        (asked for when run interactively; skipped otherwise)"
+    echo "  --with-api-config     Replace the current api-server-config.json with the archived one."
+    echo "                        Without it, a run without a terminal keeps the current file"
     echo "  --discard-old         Delete the replaced server files instead of keeping them as"
     echo "                        <server>.pre-restore (the default; RESTORE_KEEP_OLD=false does the same)"
     echo "  --keep-old            Accepted for compatibility; keeping the old files is the default"
@@ -122,6 +125,7 @@ while [[ $# -gt 0 ]]; do
         --archive) FROM_ARCHIVE=true; shift ;;
         --install-units) INSTALL_UNITS=true; shift ;;
         --with-scripts) WITH_SCRIPTS=true; shift ;;
+        --with-api-config) WITH_API_CONFIG=true; shift ;;
         --keep-old) shift ;;
         --discard-old) DISCARD_OLD=true; shift ;;
         --help) print_help; exit 0 ;;
@@ -345,12 +349,18 @@ if [[ -d "$META_DIR" ]]; then
   if [[ -f "$META_DIR/api-server-config.json" ]]; then
     API_DIR="$BASE_DIR/services/api-server"
     [[ ! -d "$API_DIR" && -d "$BASE_DIR/api-server" ]] && API_DIR="$BASE_DIR/api-server"
-    mkdir -p "$API_DIR"
-    cp "$META_DIR/api-server-config.json" "$API_DIR/api-server-config.json"
-    chmod 600 "$API_DIR/api-server-config.json"
-    info "  ✓ api-server-config.json -> $API_DIR/"
-    info "    If the wrapper runs as its own user (API_SERVER.SERVICE_USER), run"
-    info "    src/setup/management/service_user.sh again so it can read the file."
+    # The file holds the API key. Without a terminal nobody is there to notice
+    # that an older, replaced key came back.
+    if [[ -f "$API_DIR/api-server-config.json" && ! -t 0 ]] && ! $WITH_API_CONFIG; then
+      info "  - api-server-config.json left as it is (pass --with-api-config to restore it)"
+    else
+      mkdir -p "$API_DIR"
+      cp "$META_DIR/api-server-config.json" "$API_DIR/api-server-config.json"
+      chmod 600 "$API_DIR/api-server-config.json"
+      info "  ✓ api-server-config.json -> $API_DIR/"
+      info "    If the wrapper runs as its own user (API_SERVER.SERVICE_USER), run"
+      info "    src/setup/management/service_user.sh again so it can read the file."
+    fi
   fi
 
   # Clean .mc-meta out of the server root: it has no place there at runtime
