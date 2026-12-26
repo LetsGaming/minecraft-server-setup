@@ -13,6 +13,25 @@ source "$SCRIPT_DIR/../common/archive_restore.sh"
 # systemd all count (S-030): a server reachable only by RCON is running too.
 _running_rc=0
 server_is_running || _running_rc=$?
+
+# --porcelain: the same answer as key=value lines, for other scripts.
+if [[ "${1:-}" == "--porcelain" ]]; then
+    state=unknown
+    players=unknown
+    names=""
+    if [[ "$_running_rc" -eq 1 ]]; then
+        state=stopped
+        players=0
+    elif [[ "$_running_rc" -eq 0 ]]; then
+        state=running
+        if info=$(_query_players); then
+            players="${info%%$'\t'*}"
+            names="${info#*$'\t'}"
+        fi
+    fi
+    printf 'state=%s\nplayers=%s\nnames=%s\n' "$state" "$players" "$names"
+    exit 0
+fi
 if [[ "$_running_rc" -ne 0 ]]; then
     SERVER_RUNNING="Not Running"
     PLAYER_LIST="Server is not running, no player list available."

@@ -585,4 +585,180 @@ test_smart_restart_reports_success_once_the_server_is_ready() {
   assert_contains "${OUT#*Server is ready.}" "NOTIFY server_restart" "success is notified after the server is ready"
 }
 
+# ── start.sh ─────────────────────────────────────────────────────────────────
+
+# systemctl_stub <body>: replace the systemctl shim; $1 is the action.
+systemctl_stub() {
+  printf '#!/bin/bash\necho "systemctl $*" >> "$SHIM_LOG"\n%s\n' "$1" > "$T/bin/systemctl"
+  chmod +x "$T/bin/systemctl"
+}
+
+test_start_recovers_a_unit_that_failed_in_a_crash_loop() {
+  setup
+  systemctl_stub 'case "$1" in
+  reset-failed) touch "$SHIM_STATE/reset" ;;
+  start) [[ -e "$SHIM_STATE/reset" ]] || { echo "Start request repeated too quickly." >&2; exit 1; } ;;
+esac'
+  run_script start.sh
+  assert_rc 0 "$RC" "the failed unit is reset and started"
+  assert_logged "systemctl enable testinst.service" "and enabled"
+}
+
+test_start_reports_the_real_cause_of_a_failed_start() {
+  setup
+  systemctl_stub 'if [[ "$1" == start ]]; then echo "Unit testinst.service is masked." >&2; exit 1; fi'
+  run_script start.sh
+  assert_rc 1 "$RC" "the start fails"
+  assert_contains "$OUT" "Unit testinst.service is masked." "systemd's own message"
+  assert_contains "$OUT" "journalctl -u testinst.service" "says what to do next"
+  assert_not_contains "$OUT" "SUDO ERROR" "not blamed on sudo"
+}
+
+test_start_names_a_missing_sudo_rule() {
+  setup
+  systemctl_stub 'if [[ "$1" == start ]]; then echo "sudo: a password is required" >&2; exit 1; fi'
+  run_script start.sh
+  assert_rc 1 "$RC" "the start fails"
+  assert_contains "$OUT" "SUDO ERROR" "a sudo problem is named as one"
+}
+
+# ── load_chunks.sh ───────────────────────────────────────────────────────────
+
+# start_load_chunks <names online, or nothing>: run it in the background until
+# it follows the log.
+start_load_chunks() {
+  local count=0
+  [[ -n "$1" ]] && count=1
+  mkdir -p "$T/server/mods"
+  : > "$T/server/mods/chunky-1.0.jar"
+  server_running
+  export SCREEN_SHIM_SAVE_LOG="$LOG"
+  export SCREEN_SHIM_LIST_REPLY="[00:00:05] [Server thread/INFO]: There are $count of a max of 20 players online: $1"
+  ( cd "$T/scripts" && exec bash misc/load_chunks.sh > "$T/chunks.out" 2>&1 < /dev/null ) &
+  CHUNKS_PID=$!
+  chunks_wait "Monitoring player"
+  /bin/sleep 1
+}
+
+chunks_wait() {
+  local i
+  for ((i = 0; i < 100; i++)); do
+    grep -qs -- "$1" "$T/chunks.out" && return 0
+    /bin/sleep 0.1
+  done
+  return 1
+}
+
+stop_load_chunks() {
+  kill "$CHUNKS_PID" 2> /dev/null
+  pkill -f "tail .*$LOG" 2> /dev/null
+  wait "$CHUNKS_PID" 2> /dev/null
+  return 0
+}
+
+server_line() { echo "[00:00:09] [Server thread/INFO]: $1" >> "$LOG"; }
+
+test_load_chunks_resumes_when_a_player_online_at_start_leaves() {
+  setup
+  start_load_chunks "Alex"
+  assert_logged "/chunky pause" "paused for the player already online"
+  server_line "Alex left the game"
+  chunks_wait "Alex left"
+  stop_load_chunks
+  assert_logged "/chunky continue" "resumed once that player left"
+}
+
+test_load_chunks_ignores_join_and_leave_text_in_chat() {
+  setup
+  start_load_chunks "Alex"
+  server_line "<Mallory> x]: Alex left the game"
+  server_line "<Mallory> x]: Bob joined the game"
+  server_line "Carol joined the game"
+  chunks_wait "Carol joined"
+  stop_load_chunks
+  assert_not_logged "/chunky continue" "chat cannot make a player leave"
+  assert_not_contains "$(cat "$T/chunks.out")" "Bob joined" "nor join"
+}
+
+# ── restart.sh and shutdown.sh arguments ─────────────────────────────────────
+
+test_restart_and_shutdown_refuse_unknown_arguments() {
+  setup
+  server_running
+  local script
+  for script in restart.sh shutdown.sh; do
+    run_script "$script" --hepl
+    assert_rc 64 "$RC" "$script: usage error"
+    assert_contains "$OUT" "Usage:" "$script: shows the usage"
+    run_script "$script" --validate extra
+    assert_rc 64 "$RC" "$script: an extra argument is refused too"
+  done
+  assert_not_logged "systemctl " "nothing was touched"
+  assert_not_logged "stuff" "no player was told anything"
+}
+
+test_restart_and_shutdown_help_does_nothing() {
+  setup
+  server_running
+  local script
+  for script in restart.sh shutdown.sh; do
+    run_script "$script" --help
+    assert_rc 0 "$RC" "$script: help"
+    assert_contains "$OUT" "Usage:" "$script: shows the usage"
+  done
+  assert_not_logged "systemctl " "nothing was touched"
+  assert_not_logged "stuff" "no player was told anything"
+}
+
+test_restart_accepts_force() {
+  setup
+  run_script restart.sh --force
+  assert_rc 0 "$RC" "accepted"
+  assert_logged "systemctl restart testinst.service" "restarted"
+}
+
+# ── status.sh --porcelain and manage.sh status ───────────────────────────────
+
+two_players_online() { # log file
+  server_running
+  export SCREEN_SHIM_SAVE_LOG="$1"
+  export SCREEN_SHIM_LIST_REPLY="[00:00:05] [Server thread/INFO]: There are 2 of a max of 20 players online: Alex, Bob"
+}
+
+test_status_porcelain_prints_state_count_and_names() {
+  setup
+  two_players_online "$LOG"
+  run_script misc/status.sh --porcelain
+  assert_eq $'state=running\nplayers=2\nnames=Alex, Bob' "$OUT" "running with players"
+  rm -f "$SHIM_STATE/screen_running"
+  run_script misc/status.sh --porcelain
+  assert_eq $'state=stopped\nplayers=0\nnames=' "$OUT" "stopped"
+}
+
+test_status_porcelain_reports_an_unanswered_list_as_unknown() {
+  setup
+  server_running
+  run_script misc/status.sh --porcelain
+  assert_eq $'state=running\nplayers=unknown\nnames=' "$OUT" "never zero"
+}
+
+status_row() { printf '%s\n' "$OUT" | grep '^testinst ' | tr -s ' ' | sed 's/ $//'; }
+
+test_manage_status_shows_the_player_count() {
+  setup
+  use_install_layout
+  two_players_online "$R/instances/testinst/logs/latest.log"
+  run_in_layout manage.sh status
+  assert_eq "testinst Running 2" "$(status_row)" "a count, not the names"
+}
+
+test_manage_status_uses_the_same_running_test_as_status() {
+  setup
+  use_rcon_shim
+  export NODE_SHIM_RCON_OUT="There are 0 of a max of 20 players online:"
+  use_install_layout
+  run_in_layout manage.sh status
+  assert_eq "testinst Running 0" "$(status_row)" "reachable over RCON counts as running"
+}
+
 run_tests

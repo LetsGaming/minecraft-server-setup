@@ -109,22 +109,19 @@ cmd_status() {
       continue
     fi
 
-    local status="Stopped"
-    local players="-"
-
-    # The whole session name (S-030): "survival" must not match "survival2".
-    local name_re
-    name_re=$(printf '%s' "$instance" | sed 's/[][\.*^$(){}+?|]/\\&/g')
-    if screen -list 2>/dev/null | grep -Eq "^[[:space:]]*[0-9]+\.${name_re}[[:space:]]"; then
-      status="Running"
-      # Try to get player count
-      players=$(bash "$scripts_dir/misc/status.sh" 2>/dev/null | grep -oP 'Player List: \K.*' || echo "?")
-      if [[ -z "$players" || "$players" == "No players online." ]]; then
-        players="0"
-      fi
-    elif systemctl is-active "$instance.service" &>/dev/null; then
-      status="Running"
-    fi
+    local status="Unknown" players="?" report
+    report=$(bash "$scripts_dir/misc/status.sh" --porcelain 2>/dev/null) || report=""
+    case "$(sed -n 's/^state=//p' <<< "$report")" in
+      running)
+        status="Running"
+        players=$(sed -n 's/^players=//p' <<< "$report")
+        [[ "$players" =~ ^[0-9]+$ ]] || players="?"
+        ;;
+      stopped)
+        status="Stopped"
+        players="-"
+        ;;
+    esac
 
     printf "%-20s %-12s %-10s\n" "$instance" "$status" "$players"
   done

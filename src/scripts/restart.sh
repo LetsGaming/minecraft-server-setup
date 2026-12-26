@@ -3,6 +3,23 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Before anything else: a typo or --help must not restart the server.
+USAGE="Usage: $0 [--force] [--validate] [--help]"
+VALIDATE=false
+for arg in "$@"; do
+  case "$arg" in
+    --validate) VALIDATE=true ;;
+    --force) ;; # this script always restarts
+    --help|-h) echo "$USAGE"; exit 0 ;;
+    *)
+      echo "[ERROR] Unknown argument: $arg. Nothing was done." >&2
+      echo "$USAGE" >&2
+      exit 64
+      ;;
+  esac
+done
+
 source "$SCRIPT_DIR/common/server_control.sh"
 source "$SCRIPT_DIR/common/validate.sh"
 source "$SCRIPT_DIR/common/utils.sh"
@@ -11,7 +28,7 @@ source "$SCRIPT_DIR/common/utils.sh"
 acquire_operation_lock restart || exit 75
 
 # --validate: check prerequisites without performing any action
-[[ "${1:-}" == "--validate" ]] && { run_validate; exit $?; }
+$VALIDATE && { run_validate; exit $?; }
 
 echo "Starting server restart script..."
 
