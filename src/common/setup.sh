@@ -3,16 +3,20 @@ set -e
 
 # shellcheck source=src/scripts/common/out.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common/out.sh"
+# shellcheck source=src/common/config.sh
+source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
 # Deploys the API wrapper. With API_SERVER.SERVICE_USER set the wrapper gets its
 # own unprivileged user (docs/service-user.md): the user and its grants are made
 # before the wrapper is deployed and again after (the wrapper's own folder only
 # exists once it is deployed), and the service starts only when both are done.
 setup_api_wrapper() {
   local svc scripts_dir node_path bash_path
+  local -a CONFIG
   # The wrapper refuses to start without a key; --api-server on a config that has
   # none (the Default route writes an empty one) would deploy a crash loop.
   run_or_echo "node \"$SCRIPT_DIR/src/setup/management/ensure_api_key.js\" \"$SCRIPT_DIR/variables.json\""
-  svc=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.API_SERVER?.SERVICE_USER || '')" 2>/dev/null)
+  read_config API_SERVER.SERVICE_USER
+  svc="${CONFIG[0]}"
   if [ -z "$svc" ]; then
     run_or_echo "node \"$SCRIPT_DIR/src/setup/management/create_api_server_service.js\""
     return
@@ -37,15 +41,17 @@ setup_api_wrapper() {
 # world with the wrong seed and no plot dimension.
 run_mirror_setup() {
   local role="" remote host seed scripts_dir cmd
-  local -a args
+  local -a args CONFIG
   if [[ "${MIRROR_SOURCE:-false}" == true && "${MIRROR_TARGET:-false}" == true ]]; then
     warn "--mirror-source and --mirror-target cannot be used together; the mirror was not set up."
     return 0
   fi
   [[ "${MIRROR_SOURCE:-false}" == true ]] && role=source
   [[ "${MIRROR_TARGET:-false}" == true ]] && role=target
-  if [[ -z "$role" ]]; then
-    role=$(node -e "const m=require('$SCRIPT_DIR/variables.json').MIRROR||{};console.log(m.ENABLED===true?(m.ROLE||''):'')" 2> /dev/null || true)
+  # Unreadable values stay empty.
+  read_config MIRROR.ENABLED MIRROR.ROLE MIRROR.REMOTE MIRROR.SYNC_MODS MIRROR.EXTRAS MIRROR.PERMISSIONS JAVA.SERVER.SEED || CONFIG=()
+  if [[ -z "$role" && "${CONFIG[0]:-}" == true ]]; then
+    role="${CONFIG[1]:-}"
   fi
   [[ "$role" == source || "$role" == target ]] || return 0
 
@@ -53,7 +59,7 @@ run_mirror_setup() {
   log "Setting up the creative mirror ($role)..."
   args=(setup "$role" --scripts-dir "$scripts_dir")
   if [[ "$role" == target ]]; then
-    remote=$(node -e "const m=require('$SCRIPT_DIR/variables.json').MIRROR||{};console.log(m.REMOTE||'')" 2> /dev/null || true)
+    remote="${CONFIG[2]:-}"
     host="${remote#mcsync@}"
     if [[ -z "$host" ]]; then
       warn "A mirror target needs MIRROR.REMOTE (mcsync@address of the survival server) in variables.json; the mirror was not set up."
@@ -65,8 +71,8 @@ run_mirror_setup() {
     # says "SYNC_MODS": false, and takes over its EssentialCommands homes, unless
     # variables.json lists its own MIRROR.EXTRAS.
     args+=(--source "$host")
-    node -e "process.exit((require('$SCRIPT_DIR/variables.json').MIRROR||{}).SYNC_MODS===false?0:1)" 2> /dev/null || args+=(--sync-mods)
-    node -e "process.exit((require('$SCRIPT_DIR/variables.json').MIRROR||{}).EXTRAS?0:1)" 2> /dev/null || args+=(--homes)
+    [[ "${CONFIG[3]:-}" == false ]] || args+=(--sync-mods)
+    [[ -n "${CONFIG[4]:-}" ]] || args+=(--homes)
   fi
   printf -v cmd '%q ' bash "$SCRIPT_DIR/mirror.sh" "${args[@]}"
   if ! run_or_echo "$cmd"; then
@@ -75,10 +81,10 @@ run_mirror_setup() {
     return 0
   fi
   if [[ "$role" == target ]]; then
-    seed=$(node -e "console.log(String((require('$SCRIPT_DIR/variables.json').JAVA.SERVER||{}).SEED||''))" 2> /dev/null || true)
+    seed="${CONFIG[6]:-}"
     args=(prepare --scripts-dir "$scripts_dir")
     [[ -z "$seed" ]] || args+=(--seed "$seed")
-    if [[ "${MIRROR_NO_PERMISSIONS:-false}" == true ]] || node -e "process.exit((require('$SCRIPT_DIR/variables.json').MIRROR||{}).PERMISSIONS===false?0:1)" 2> /dev/null; then
+    if [[ "${MIRROR_NO_PERMISSIONS:-false}" == true || "${CONFIG[5]:-}" == false ]]; then
       args+=(--no-permissions)
     fi
     printf -v cmd '%q ' bash "$SCRIPT_DIR/mirror.sh" "${args[@]}"
@@ -271,7 +277,9 @@ run_optional_setup() {
 
   # Setup restart cron if enabled
   local restart_enabled
-  restart_enabled=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.RESTART_SCHEDULE?.ENABLED || false)" 2>/dev/null)
+  local -a CONFIG
+  read_config RESTART_SCHEDULE.ENABLED
+  restart_enabled="${CONFIG[0]}"
   if [ "$restart_enabled" = "true" ] && [ "${SYSTEMD_USABLE:-}" = false ]; then
     warn "Skipping the scheduled restart: smart_restart.sh needs systemd to restart the server."
   elif [ "$restart_enabled" = "true" ]; then
@@ -304,8 +312,10 @@ _rollback_paths() {
     "$base/services/api-server" \
     "$base/services"
   local custom
-  custom=$(node -e "try{const p=require('$SCRIPT_DIR/variables.json').BACKUPS?.BACKUPS_PATH;if(p&&p!=='none')process.stdout.write(p)}catch(e){}" 2>/dev/null || true)
-  [[ -n "$custom" ]] && printf '%s\n' "$custom"
+  local -a CONFIG
+  read_config BACKUPS.BACKUPS_PATH || true
+  custom="${CONFIG[0]:-}"
+  [[ -n "$custom" && "$custom" != none ]] && printf '%s\n' "$custom"
   return 0
 }
 
@@ -486,8 +496,13 @@ _print_start_commands() { # instance target-dir
 maybe_start_server() {
   # Read instance/target names from variables.json for display purposes
   local instance_name target_dir
-  instance_name=$(node -e "console.log(require('$SCRIPT_DIR/variables.json').INSTANCE_NAME)")
-  target_dir=$(node -e "console.log(require('$SCRIPT_DIR/variables.json').TARGET_DIR_NAME)")
+  local -a CONFIG
+  if ! read_config INSTANCE_NAME TARGET_DIR_NAME; then
+    error "Could not read INSTANCE_NAME / TARGET_DIR_NAME from variables.json."
+    exit 1
+  fi
+  instance_name="${CONFIG[0]}"
+  target_dir="${CONFIG[1]}"
 
   # An earlier run, or the admin, may have accepted it in eula.txt already.
   local eula_file="$MAIN_DIR/$target_dir/instances/$instance_name/eula.txt" accepted=false
@@ -625,18 +640,21 @@ run_preflight_check() {
     ok "${avail_gb}GB available"
   fi
 
+  # Read once for the checks below; with an unreadable file every value is empty.
+  local -a CONFIG
+  read_config SERVER_CONTROL.USE_RCON SERVER_CONTROL.RCON_PASSWORD SERVER_CONTROL.RCON_PORT \
+    NOTIFICATIONS.WEBHOOK_URL API_SERVER.ENABLED API_SERVER.PORT API_SERVER.API_KEY || CONFIG=()
+
   # 7. Check RCON config
   echo "[CHECK] RCON config..."
-  local use_rcon
-  use_rcon=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.SERVER_CONTROL?.USE_RCON || false)" 2>/dev/null)
+  local use_rcon="${CONFIG[0]:-}"
   if [ "$use_rcon" = "true" ]; then
-    local rcon_pw
-    rcon_pw=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.SERVER_CONTROL?.RCON_PASSWORD || '')" 2>/dev/null)
+    local rcon_pw="${CONFIG[1]:-}"
     if [[ -z "$rcon_pw" ]]; then
       error "RCON enabled but no password set"
       errors=$((errors + 1))
     else
-      ok "RCON enabled (port $(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.SERVER_CONTROL?.RCON_PORT || 25575)" 2>/dev/null))"
+      ok "RCON enabled (port ${CONFIG[2]:-})"
     fi
   else
     ok "Using screen mode (RCON disabled)"
@@ -644,8 +662,7 @@ run_preflight_check() {
 
   # 8. Check webhook config
   echo "[CHECK] Webhook config..."
-  local webhook_url
-  webhook_url=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.NOTIFICATIONS?.WEBHOOK_URL || '')" 2>/dev/null)
+  local webhook_url="${CONFIG[3]:-}"
   if [[ -n "$webhook_url" && "$webhook_url" != "none" ]]; then
     ok "Webhook configured"
   else
@@ -655,11 +672,8 @@ run_preflight_check() {
 
   # 9. Check API server config
   echo "[CHECK] API server config..."
-  local api_enabled api_port api_key
-  api_enabled=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.API_SERVER?.ENABLED || false)" 2>/dev/null)
+  local api_enabled="${CONFIG[4]:-}" api_port="${CONFIG[5]:-}" api_key="${CONFIG[6]:-}"
   if [ "$api_enabled" = "true" ]; then
-    api_port=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.API_SERVER?.PORT || 3000)" 2>/dev/null)
-    api_key=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.API_SERVER?.API_KEY || '')" 2>/dev/null)
     if [[ -z "$api_key" ]]; then
       warn "API_SERVER enabled but no API_KEY set (the wrapper will refuse to start)"
       warnings=$((warnings + 1))

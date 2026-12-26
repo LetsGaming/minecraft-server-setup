@@ -139,7 +139,7 @@ What the keys mean:
 | `JAVA.SERVER.PORT` | Port the Minecraft server listens on, written to `server-port` in `server.properties`. Optional, default 25565 |
 | `JAVA.SERVER.VANILLA.MODS.EXCLUDE` | Optional list of mod slugs left out of the install, for example `["c2me-fabric"]`. Without it, one mod that has no build for your Minecraft version fails the whole install. The Default route fills it in when it has to drop a mod |
 
-`BACKUPS` and the rest of `JAVA` (Java arguments, difficulty, MOTD and so on) are in the example file.
+Every key, with its type, allowed values and default, is listed in the [configuration reference](docs/configuration.md).
 
 ### Xaero's Minimap and World Map
 

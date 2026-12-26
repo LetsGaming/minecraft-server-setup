@@ -1,6 +1,9 @@
 #!/bin/bash
 set -e
 
+# shellcheck source=src/common/config.sh
+source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
+
 set_flags_from_defaults() {
   if [ "$ACCEPT_ALL" = true ]; then
     if [[ ! "$*" =~ "--no-start" ]]; then NO_START=false; fi
@@ -12,9 +15,9 @@ set_flags_from_defaults() {
 }
 
 api_server_enabled_in_config() {
-  local enabled
-  enabled=$(node -e "const v=require('$SCRIPT_DIR/variables.json'); console.log(v.API_SERVER?.ENABLED || false)" 2>/dev/null)
-  [ "$enabled" = "true" ]
+  local -a CONFIG
+  read_config API_SERVER.ENABLED || return 1
+  [ "${CONFIG[0]}" = "true" ]
 }
 
 prompt_for_flags() {

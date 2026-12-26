@@ -1,0 +1,136 @@
+{
+  "INSTANCE_NAME": "creative_2",
+  "TARGET_DIR_NAME": "mc-servers",
+  "BACKUPS": {
+    "BACKUPS_PATH": "/mnt/back ups/$x",
+    "COMPRESSION_LEVEL": 19,
+    "MAX_STORAGE_GB": 500,
+    "DO_GENERATION_BACKUPS": false,
+    "MAX_HOURLY_BACKUPS": 0,
+    "MAX_DAILY_BACKUPS": 3,
+    "MAX_WEEKLY_BACKUPS": 2,
+    "MAX_MONTHLY_BACKUPS": 1,
+    "MAX_UPDATE_BACKUPS": 9,
+    "MAX_CUSTOM_BACKUPS": 0,
+    "BACKUP_HOURLY_LEVEL": 1,
+    "BACKUP_ARCHIVE_LEVEL": 19,
+    "BACKUP_ZSTD_THREADS": 0,
+    "BACKUP_STAGING_MODE": "mirror",
+    "BACKUP_FOLLOW_SYMLINKS": false,
+    "BACKUP_EXTRA_EXCLUDES": "/dynmap *.tmp \"q\" `x` \\y",
+    "BACKUP_SPACE_MARGIN_PCT": 10,
+    "BACKUP_TIMEOUT_MINUTES": 60,
+    "BACKUP_SKIP_ALERT_AFTER": 5,
+    "BACKUP_ARCHIVE_MAX_ATTEMPTS": 2,
+    "BACKUP_LOG_MAX_MB": 20,
+    "RESTORE_KEEP_OLD": false,
+    "RESTORE_KEEP_OLD_DAYS": 0,
+    "RESTORE_CARRY_OVER": "logs"
+  },
+  "API_SERVER": {
+    "ENABLED": true,
+    "PORT": 4000,
+    "API_KEY": "golden-fixture-not-a-real-key-000000",
+    "SERVICE_USER": "mcapi"
+  },
+  "SERVER_CONTROL": {
+    "USE_RCON": true,
+    "RCON_PORT": 25580,
+    "RCON_PASSWORD": "fixture \"pw\" $HOME `id` \\ end",
+    "RCON_HOST": "10.0.0.5"
+  },
+  "NOTIFICATIONS": {
+    "WEBHOOK_URL": "https://example.invalid/hook?a=1&b=$2",
+    "WEBHOOK_EVENTS": [
+      "backup_failed",
+      "server_start"
+    ]
+  },
+  "RESTART_SCHEDULE": {
+    "ENABLED": true,
+    "INTERVAL_HOURS": 48,
+    "SKIP_IF_EMPTY": false,
+    "WARN_SECONDS": 120
+  },
+  "MIRROR": {
+    "ENABLED": true,
+    "ROLE": "target",
+    "REMOTE": "mcsync@survival.example",
+    "SSH_PORT": 2222,
+    "SOURCE_MODE": "stage",
+    "DIMS": [
+      "minecraft/overworld",
+      "minecraft/the_end"
+    ],
+    "EXPORT_AT": "04:40",
+    "PULL_AT": "05:15",
+    "BWLIMIT_KIB": 0,
+    "PARITY": "refuse",
+    "MIN_REGION_RATIO_PCT": 0,
+    "MAX_SNAPSHOT_GB": 80,
+    "KEEP_SNAPSHOTS": 3,
+    "SYNC_MODS": false,
+    "EXPORT_MODS": false,
+    "PERMISSIONS": false,
+    "EXTRAS": [
+      "modplayerdata",
+      "essentialcommands"
+    ]
+  },
+  "JAVA": {
+    "SERVER": {
+      "VANILLA": {
+        "VERSION": "latest",
+        "SNAPSHOT": false,
+        "USE_FABRIC": false,
+        "MODS": {
+          "PERFORMANCE_MODS": true,
+          "UTILITY_MODS": true,
+          "OPTIONAL_MODS": false
+        }
+      },
+      "MAX_PLAYERS": 42,
+      "MOTD": "  §6Golden $& $1 server\\",
+      "SEED": "-123456",
+      "WHITELIST": true,
+      "DIFFICULTY": "hard",
+      "PVP": true,
+      "FLIGHT_ENABLED": false,
+      "ALLOW_CRACKED": true,
+      "PORT": 25570
+    },
+    "JAVA_ARGS_CONFIG": {
+      "minMemory": "12G",
+      "maxMemory": "12G",
+      "metaspaceLimit": "512M",
+      "garbageCollector": "g1gc",
+      "enableStringDeduplication": true,
+      "g1gc": {
+        "maxPauseMillis": 100,
+        "g1NewSizePercent": 30,
+        "g1MaxNewSizePercent": 40,
+        "heapRegionSize": "16M",
+        "reservePercent": 20,
+        "heapWastePercent": 5,
+        "mixedGCCountTarget": 8,
+        "initiatingHeapOccupancyPercent": 15,
+        "survivorRatio": 32,
+        "parallelRefProcEnabled": true,
+        "disableExplicitGC": true,
+        "alwaysPreTouch": true,
+        "perfDisableSharedMem": true
+      },
+      "zgc": {
+        "uncommitDelay": "1h",
+        "uncommitDelayOnIdle": "30m",
+        "heapReservePercent": 5,
+        "concurrentGCThreads": 2,
+        "softMaxHeapSize": "12G"
+      },
+      "miscFlags": [
+        "-Da=\"b c\"",
+        "-Dd=$HOME `x` \\e"
+      ]
+    }
+  }
+}

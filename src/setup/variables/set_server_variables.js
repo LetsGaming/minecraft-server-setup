@@ -1,6 +1,7 @@
 const path = require("path");
 const fs = require("fs");
 const loadVariables = require("../common/loadVariables");
+const { key, keysIn } = require("../common/schema");
 
 const {
   TARGET_DIR_NAME,
@@ -18,78 +19,37 @@ const variablesTxtPath = path.join(MODPACK_DIR, "variables.txt");
 
 function buildJavaArgs(config) {
   const flags = [];
+  const flagFor = (entry, value) => {
+    if (!value) return;
+    flags.push(entry.type === "boolean" ? entry.jvm : `${entry.jvm}${value}`);
+  };
+  const setting = (name) => key(`JAVA.JAVA_ARGS_CONFIG.${name}`);
 
   // Memory settings
-  if (config.minMemory) flags.push(`-Xms${config.minMemory}`);
-  if (config.maxMemory) flags.push(`-Xmx${config.maxMemory}`);
-  if (config.metaspaceLimit)
-    flags.push(`-XX:MaxMetaspaceSize=${config.metaspaceLimit}`);
+  for (const name of ["minMemory", "maxMemory", "metaspaceLimit"]) flagFor(setting(name), config[name]);
 
   const gcChoice = config.garbageCollector;
-  if (!gcChoice || !["g1gc", "zgc"].includes(gcChoice)) {
+  if (!gcChoice || !setting("garbageCollector").values.includes(gcChoice)) {
     throw new Error(
       "Invalid or missing garbageCollector (must be 'g1gc' or 'zgc').",
     );
   }
 
   // GC Flags
-  if (gcChoice === "g1gc") {
-    flags.push("-XX:+UseG1GC");
-    const g1gc = config.g1gc || {};
+  flags.push(gcChoice === "g1gc" ? "-XX:+UseG1GC" : "-XX:+UseZGC");
+  if (gcChoice === "zgc") flags.push("-XX:+UnlockExperimentalVMOptions");
+  const gcSettings = config[gcChoice] || {};
+  const gcKeys = keysIn(`JAVA.JAVA_ARGS_CONFIG.${gcChoice}`);
+  const nameOf = (entry) => entry.path.slice(entry.path.lastIndexOf(".") + 1);
 
-    // Collect experimental G1 options
-    const experimentalFlags = [];
-    if (g1gc.g1NewSizePercent)
-      experimentalFlags.push(`-XX:G1NewSizePercent=${g1gc.g1NewSizePercent}`);
-    if (g1gc.g1MaxNewSizePercent)
-      experimentalFlags.push(
-        `-XX:G1MaxNewSizePercent=${g1gc.g1MaxNewSizePercent}`,
-      );
-
-    // If experimental flags are present, unlock experimental options first
-    if (experimentalFlags.length > 0) {
-      flags.push("-XX:+UnlockExperimentalVMOptions");
-      flags.push(...experimentalFlags);
-    }
-
-    if (g1gc.maxPauseMillis)
-      flags.push(`-XX:MaxGCPauseMillis=${g1gc.maxPauseMillis}`);
-    if (g1gc.heapRegionSize)
-      flags.push(`-XX:G1HeapRegionSize=${g1gc.heapRegionSize}`);
-    if (g1gc.reservePercent)
-      flags.push(`-XX:G1ReservePercent=${g1gc.reservePercent}`);
-    if (g1gc.heapWastePercent)
-      flags.push(`-XX:G1HeapWastePercent=${g1gc.heapWastePercent}`);
-    if (g1gc.mixedGCCountTarget)
-      flags.push(`-XX:G1MixedGCCountTarget=${g1gc.mixedGCCountTarget}`);
-    if (g1gc.initiatingHeapOccupancyPercent)
-      flags.push(
-        `-XX:InitiatingHeapOccupancyPercent=${g1gc.initiatingHeapOccupancyPercent}`,
-      );
-    if (g1gc.survivorRatio)
-      flags.push(`-XX:SurvivorRatio=${g1gc.survivorRatio}`);
-    if (g1gc.parallelRefProcEnabled) flags.push("-XX:+ParallelRefProcEnabled");
-    if (g1gc.disableExplicitGC) flags.push("-XX:+DisableExplicitGC");
-    if (g1gc.alwaysPreTouch) flags.push("-XX:+AlwaysPreTouch");
-    if (g1gc.perfDisableSharedMem) flags.push("-XX:+PerfDisableSharedMem");
-  } else if (gcChoice === "zgc") {
-    flags.push("-XX:+UseZGC", "-XX:+UnlockExperimentalVMOptions");
-    const zgc = config.zgc || {};
-    if (zgc.uncommitDelay)
-      flags.push(`-XX:ZUncommitDelay=${zgc.uncommitDelay}`);
-    if (zgc.uncommitDelayOnIdle)
-      flags.push(`-XX:ZUncommitDelayOnIdle=${zgc.uncommitDelayOnIdle}`);
-    if (zgc.heapReservePercent)
-      flags.push(`-XX:ZHeapReservePercent=${zgc.heapReservePercent}`);
-    if (zgc.concurrentGCThreads)
-      flags.push(`-XX:ConcGCThreads=${zgc.concurrentGCThreads}`);
-    if (zgc.softMaxHeapSize)
-      flags.push(`-XX:SoftMaxHeapSize=${zgc.softMaxHeapSize}`);
-  }
+  // Experimental options must be unlocked before they are named
+  const experimental = gcKeys.filter((e) => e.experimental && gcSettings[nameOf(e)]);
+  if (experimental.length > 0) flags.push("-XX:+UnlockExperimentalVMOptions");
+  for (const entry of experimental) flagFor(entry, gcSettings[nameOf(entry)]);
+  for (const entry of gcKeys.filter((e) => !e.experimental)) flagFor(entry, gcSettings[nameOf(entry)]);
 
   // String Deduplication flag
-  if (config.enableStringDeduplication)
-    flags.push("-XX:+UseStringDeduplication");
+  flagFor(setting("enableStringDeduplication"), config.enableStringDeduplication);
 
   // Misc flags
   if (Array.isArray(config.miscFlags)) {
@@ -105,7 +65,7 @@ function updateJavaArgsInVariablesFile() {
   }
 
   // variables.txt is sourced by bash, so the value is escaped like every other
-  // one setup writes (S-030): a miscFlags entry with " $ ` or \ in it was
+  // one setup writes : a miscFlags entry with " $ ` or \ in it was
   // shell code at source time. One line, always.
   const escaped = buildJavaArgs(JAVA_ARGS_CONFIG)
     .replace(/\\/g, "\\\\")

@@ -1,0 +1,1 @@
+JAVA_ARGS="-Xms1M -Xmx1M -XX:MaxMetaspaceSize=64M -XX:+UseG1GC"

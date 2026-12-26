@@ -20,6 +20,7 @@ const fs = require("fs");
 const { execSync, execFileSync } = require("child_process");
 const { writeRootFile } = require("../common/writeRootFile");
 const loadVariables = require("../common/loadVariables");
+const { key } = require("../common/schema");
 
 // ── Paths ─────────────────────────────────────────────────────────────────
 
@@ -111,7 +112,7 @@ if (!serverPath) {
 // ── Create or update api-server-config.json ───────────────────────────────
 
 let config = {
-  port: apiServer.PORT || 3000,
+  port: apiServer.PORT || key("API_SERVER.PORT").default,
   apiKey: apiServer.API_KEY || "",
   instances: {},
 };
@@ -135,8 +136,8 @@ config.instances[INSTANCE_NAME] = {
   linuxUser,
   // The deployed settings count too: a mirror target enables RCON after the install.
   useRcon: serverCtrl.USE_RCON === true || deployedVars["USE_RCON"] === "true",
-  rconHost: serverCtrl.RCON_HOST || deployedVars["RCON_HOST"] || "localhost",
-  rconPort: serverCtrl.RCON_PORT || Number(deployedVars["RCON_PORT"]) || 25575,
+  rconHost: serverCtrl.RCON_HOST || deployedVars["RCON_HOST"] || key("SERVER_CONTROL.RCON_HOST").default,
+  rconPort: serverCtrl.RCON_PORT || Number(deployedVars["RCON_PORT"]) || key("SERVER_CONTROL.RCON_PORT").default,
   rconPassword: serverCtrl.RCON_PASSWORD || deployedVars["RCON_PASSWORD"] || "",
   backupsPath: deployedVars["BACKUPS_PATH"] || "",
 };

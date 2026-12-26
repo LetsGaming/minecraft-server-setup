@@ -1,0 +1,75 @@
+{
+  "INSTANCE_NAME": "survival",
+  "TARGET_DIR_NAME": "mc",
+  "BACKUPS": {
+    "BACKUPS_PATH": "none",
+    "COMPRESSION_LEVEL": 3,
+    "MAX_STORAGE_GB": 10,
+    "MAX_HOURLY_BACKUPS": 5,
+    "MAX_DAILY_BACKUPS": 5,
+    "MAX_WEEKLY_BACKUPS": 5,
+    "MAX_MONTHLY_BACKUPS": 5
+  },
+  "JAVA": {
+    "SERVER": {
+      "MAX_PLAYERS": 10,
+      "MOTD": "m",
+      "WHITELIST": false,
+      "SEED": "",
+      "DIFFICULTY": "normal",
+      "PVP": false,
+      "FLIGHT_ENABLED": true,
+      "ALLOW_CRACKED": false
+    },
+    "JAVA_ARGS_CONFIG": {
+      "minMemory": "1M",
+      "maxMemory": "1M",
+      "metaspaceLimit": "64M",
+      "garbageCollector": "g1gc",
+      "zgc": {
+        "uncommitDelay": "1h",
+        "uncommitDelayOnIdle": "30m",
+        "heapReservePercent": 5,
+        "concurrentGCThreads": 2,
+        "softMaxHeapSize": "1M"
+      },
+      "enableStringDeduplication": false,
+      "g1gc": {
+        "maxPauseMillis": 0,
+        "g1NewSizePercent": 0,
+        "g1MaxNewSizePercent": 0,
+        "heapRegionSize": "",
+        "reservePercent": 0,
+        "heapWastePercent": 0,
+        "mixedGCCountTarget": 0,
+        "initiatingHeapOccupancyPercent": 0,
+        "survivorRatio": 0,
+        "parallelRefProcEnabled": false,
+        "disableExplicitGC": false,
+        "alwaysPreTouch": false,
+        "perfDisableSharedMem": false
+      }
+    }
+  },
+  "SERVER_CONTROL": {
+    "USE_RCON": false,
+    "RCON_PASSWORD": ""
+  },
+  "NOTIFICATIONS": {
+    "WEBHOOK_URL": "",
+    "WEBHOOK_EVENTS": []
+  },
+  "RESTART_SCHEDULE": {
+    "ENABLED": false
+  },
+  "API_SERVER": {
+    "ENABLED": false,
+    "API_KEY": "",
+    "SERVICE_USER": ""
+  },
+  "MIRROR": {
+    "ENABLED": false,
+    "ROLE": "target",
+    "REMOTE": "mcsync@x"
+  }
+}

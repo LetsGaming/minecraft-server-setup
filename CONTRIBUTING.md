@@ -7,10 +7,13 @@ The **checkout** is this repository. It installs and migrates: `main.sh`, `migra
 ## How a setting flows
 
 1. `variables.json` (repository root, git-ignored) is the input. `variables.example.json` is the template. The setup wizard writes the file with `src/wizard/config_writer.sh`.
-2. `src/setup/common/loadVariables.js` validates it.
-3. `src/setup/variables/set_common_variables.js` writes `src/scripts/common/variables.txt` (`KEY="value"` lines).
-4. `src/setup/structure/copy_scripts.sh` copies it with the scripts to `scripts/<instance>/common/variables.txt`. Setup then deletes the copy in the checkout.
-5. At runtime, `src/scripts/common/load_variables.sh` sources it and sets defaults. Most shell scripts get it through `common/server_control.sh`.
+2. `src/setup/common/schema.js` defines every key once: path, type, default, limits, description and its name in `variables.txt`. [docs/configuration.md](docs/configuration.md) is generated from it.
+3. `src/setup/common/loadVariables.js` validates the file against the schema. Rules that depend on several keys live there.
+4. `src/setup/variables/set_common_variables.js` writes `src/scripts/common/variables.txt` (`KEY="value"` lines), in the order of the schema.
+5. `src/setup/structure/copy_scripts.sh` copies it with the scripts to `scripts/<instance>/common/variables.txt`. Setup then deletes the copy in the checkout.
+6. At runtime, `src/scripts/common/load_variables.sh` sources it and sets defaults. Most shell scripts get it through `common/server_control.sh`.
+
+Setup shell code reads `variables.json` with `read_config` (`src/common/config.sh`): one node call for all the keys a function needs.
 
 Other readers of the installed file: Node tools parse it with `src/scripts/update/lib/variables.js`. `common/webhook.sh`, `manage.sh`, `mirror.sh`, `create_restart_job.sh`, `create_service.sh` and `service_user.sh` also read it. If you change the file format, check all of them.
 
@@ -18,7 +21,7 @@ Exceptions:
 
 - `instances/<instance>/variables.txt` is a different file with Java settings. `set_server_variables.js` and `set_vanilla_server_variables.js` write it. The instance's `start.sh` (from `src/vanilla/start.sh`) sources it.
 - `server.properties` comes from `set_server_properties.js`.
-- Some setup code reads `variables.json` directly (`src/common/setup.sh`, `download_server.js`, `install_java.js`).
+- Some setup code reads `variables.json` directly (`download_server.js`, `install_java.js`, `download_utils.js`).
 - A change to `variables.json` does not reach an installed server by itself.
 
 ## Where code lives
@@ -82,14 +85,31 @@ Add a test and a `CHANGELOG.md` entry in every case.
 
 ### Add a config key (example: `RESTART_SCHEDULE.WARN_SECONDS`)
 
-1. `variables.example.json`: add the key and its default.
-2. `src/setup/common/loadVariables.js`: validate it.
-3. `src/setup/variables/set_common_variables.js`: write `RESTART_WARN_SECONDS` with a default. Optional `BACKUPS` keys go in `OPTIONAL_BACKUP_KEYS` instead.
-4. `src/scripts/common/load_variables.sh`: export it with the same default, so an old `variables.txt` still works.
-5. `src/scripts/smart_restart.sh`: use it (`backup/automation/scheduled_restart.sh` passes it as `--warn`).
-6. `migrate-lib/variables.sh`: add it to `NEW_VAR_DEFAULTS`, so `migrate.sh` appends it to installed files.
-7. `readme.md`: add it to the config example and table.
-8. `tests/js/loadVariables.test.cjs`, `tests/js/setCommonVariables.test.cjs`: cover validation and output.
+1. `src/setup/common/schema.js`: add one entry. The fields are described at the top of the file.
+
+   ```js
+   {
+     path: "RESTART_SCHEDULE.WARN_SECONDS",
+     type: "number",
+     min: 5,
+     txt: "RESTART_WARN_SECONDS",
+     default: 30,
+     error: "RESTART_SCHEDULE.WARN_SECONDS must be at least 5.",
+     description: "Seconds players are warned before a restart.",
+   },
+   ```
+
+   This covers validation, the `variables.txt` line, the line `migrate.sh` appends to installed files and the reference.
+2. `variables.example.json`: add the key.
+3. `src/scripts/common/load_variables.sh`: export it with the same default, so an old `variables.txt` still works.
+4. Use it in the script that needs it (`src/scripts/smart_restart.sh`; `backup/automation/scheduled_restart.sh` passes it as `--warn`).
+5. Regenerate the reference and, if the key has a `txt` name, the expected output files (on Linux or in the container), then read the diff:
+
+   ```bash
+   node src/setup/common/generateConfigDocs.js
+   UPDATE_GOLDEN=1 node --test tests/js/goldenOutput.test.cjs
+   ```
+6. `tests/js/loadVariables.test.cjs`: cover a limit that has its own logic.
 
 ### Add a `main.sh` flag (example: `--no-backup`)
 
@@ -121,7 +141,7 @@ Add a test and a `CHANGELOG.md` entry in every case.
 1. `src/wizard/manifest.sh`: add one `_wm` record (JSON path, type, widget, default, route, validator, `when`).
 2. `src/wizard/validators.sh`: add the validator, if none fits (`validate_mirror_seed`).
 3. `variables.example.json`: add the key. The writer merges answers into this file.
-4. `src/setup/common/loadVariables.js`: validate the key (`JAVA.SERVER.SEED` is required there).
+4. `src/setup/common/schema.js`: add the key (see "Add a config key").
 5. The consumer: `run_mirror_setup` in `src/common/setup.sh` passes the seed to `mirror.sh prepare`.
 6. `src/common/mirror_flags.sh` and `src/setup/management/apply_mirror_flags.js`: only if a flag can give the same answer (`--mirror-seed`).
 7. `src/wizard/summary.sh`: only if the summary must show it (the seed is not shown).

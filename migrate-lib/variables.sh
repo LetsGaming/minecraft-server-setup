@@ -4,24 +4,17 @@
 # shellcheck disable=SC2154  # reads globals that migrate.sh and the other modules set
 
 NEW_VARS=()
-NEW_VAR_DEFAULTS=(
-  'USE_RCON="false"'
-  'RCON_HOST="localhost"'
-  'RCON_PORT="25575"'
-  'RCON_PASSWORD=""'
-  'WEBHOOK_URL=""'
-  'WEBHOOK_EVENTS=""'
-  'RESTART_ENABLED="false"'
-  'RESTART_INTERVAL_HOURS="12"'
-  'RESTART_SKIP_IF_EMPTY="true"'
-  'RESTART_WARN_SECONDS="30"'
-  'API_SERVER_ENABLED="false"'
-  'API_SERVER_PORT="3000"'
-  'API_SERVER_KEY=""'
-)
 
+# The lines and their values come from the key schema of this checkout.
 plan_new_variables() {
-  for entry in "${NEW_VAR_DEFAULTS[@]}"; do
+  local defaults entry varname
+  local -a new_var_defaults
+  if ! defaults=$(node "$MIGRATE_SCRIPT_DIR/src/setup/common/schema.js"); then
+    err "Could not read the new variables from $MIGRATE_SCRIPT_DIR/src/setup/common/schema.js (is node installed?)"
+    exit 1
+  fi
+  mapfile -t new_var_defaults <<< "$defaults"
+  for entry in "${new_var_defaults[@]}"; do
     varname="${entry%%=*}"
     if ! grep -q "^${varname}=" "$VARS_FILE" 2>/dev/null; then
       NEW_VARS+=("$entry"); info "ADD VAR $varname"

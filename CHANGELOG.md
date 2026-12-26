@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `docs/configuration.md` now lists every `variables.json` key with its type, allowed values, default and meaning; validation and the files setup writes are unchanged.
 - Status output has one format, `[INFO]`, `[OK]`, `[WARN]` and `[ERROR]`, and warnings and errors now go to stderr; a cron line or script of your own that reads only stdout no longer sees them.
 - `axios` 1.23.0 and `semver` 7.8.6 in both lockfiles. This clears three advisories that `npm audit` reported; none of them was reachable from this suite's code.
 - CI runs `npm audit --omit=dev` for both package folders with the tests.

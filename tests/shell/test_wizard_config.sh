@@ -405,7 +405,7 @@ test_output_passes_load_variables() {
   if ! command -v node > /dev/null 2>&1; then skip "output passes loadVariables.js" "node is missing"; return 0; fi
   setup
   mkdir -p "$T/src/setup/common"
-  cp "$REPO/src/setup/common/loadVariables.js" "$T/src/setup/common/"
+  cp "$REPO/src/setup/common/loadVariables.js" "$REPO/src/setup/common/schema.js" "$T/src/setup/common/"
   mkdir -p "$T/src/scripts/update/lib"
   cp "$REPO/src/scripts/update/lib/out.js" "$T/src/scripts/update/lib/"
   write "$T/variables.json" INSTANCE_NAME=alpha API_SERVER.ENABLED=true server_kind=fabric memory=4G JAVA.SERVER.MAX_PLAYERS=12
