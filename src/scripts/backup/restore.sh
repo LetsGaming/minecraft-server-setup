@@ -76,7 +76,7 @@ review_and_install_unit() {
     local approved=false answer
     if $INSTALL_UNITS; then
         approved=true
-    elif [[ -t 0 ]]; then
+    elif ! $SERVICE_CALLER && [[ -t 0 ]]; then
         read -rp "Install $name into $SYSTEMD_UNIT_DIR? (y/N): " answer
         [[ "$answer" =~ ^[Yy]$ ]] && approved=true
     fi
@@ -147,9 +147,15 @@ if [[ ! -t 0 ]] && { $WITH_SCRIPTS || $INSTALL_UNITS; }; then
 fi
 
 # The sudo rule for a separate wrapper account ends in a wildcard, so that
-# account could add the flag and bring a replaced API key back.
-if [[ ! -t 0 ]] && $WITH_API_CONFIG && [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != "$(id -un)" ]]; then
-    echo "$(date +'%F %T') [ERROR] --with-api-config is not allowed for $SUDO_USER through sudo. Run the restore as $(id -un) instead." >&2
+# account can add any flag, and it can give itself a terminal. It is recognised
+# by who calls: another account through sudo that is no administrator.
+SERVICE_CALLER=false
+if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root && "$SUDO_USER" != "$(id -un)" ]] &&
+    [[ " $(id -nG -- "$SUDO_USER" 2> /dev/null || true) " != *" sudo "* ]]; then
+    SERVICE_CALLER=true
+fi
+if $SERVICE_CALLER && { $WITH_API_CONFIG || $WITH_SCRIPTS || $INSTALL_UNITS; }; then
+    echo "$(date +'%F %T') [ERROR] --with-api-config, --with-scripts and --install-units are not allowed for $SUDO_USER through sudo. Run the restore as $(id -un) instead." >&2
     exit 1
 fi
 
@@ -305,7 +311,7 @@ if [[ -d "$META_DIR" ]]; then
   # they are only replaced when someone asked for it: --with-scripts,
   # or a "y" at a terminal.
   restore_scripts=$WITH_SCRIPTS
-  if [[ -d "$META_DIR/scripts" ]] && ! $restore_scripts && [[ -t 0 ]]; then
+  if [[ -d "$META_DIR/scripts" ]] && ! $restore_scripts && ! $SERVICE_CALLER && [[ -t 0 ]]; then
     read -rp "Also restore the management scripts stored in the archive? (y/N): " answer
     [[ "$answer" =~ ^[Yy]$ ]] && restore_scripts=true
   fi
@@ -358,7 +364,7 @@ if [[ -d "$META_DIR" ]]; then
     [[ ! -d "$API_DIR" && -d "$BASE_DIR/api-server" ]] && API_DIR="$BASE_DIR/api-server"
     # The file holds the API key. Without a terminal nobody is there to notice
     # that an older, replaced key came back.
-    if [[ -f "$API_DIR/api-server-config.json" && ! -t 0 ]] && ! $WITH_API_CONFIG; then
+    if [[ -f "$API_DIR/api-server-config.json" ]] && { $SERVICE_CALLER || [[ ! -t 0 ]]; } && ! $WITH_API_CONFIG; then
       info "  - api-server-config.json left as it is (pass --with-api-config to restore it)"
     else
       mkdir -p "$API_DIR"

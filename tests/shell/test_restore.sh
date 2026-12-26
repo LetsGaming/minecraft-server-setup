@@ -417,6 +417,24 @@ test_the_api_config_flag_is_refused_for_another_account_coming_through_sudo() {
   assert_rc 0 "$RC" "the server user itself may use it"
 }
 
+test_another_account_with_a_terminal_cannot_bring_the_api_config_back() {
+  setup
+  use_install_layout
+  config_archive
+  mkdir -p "$R/services/api-server"
+  echo '{"apiKey":"rotated"}' > "$R/services/api-server/api-server-config.json"
+  local cmd
+  cmd="SUDO_USER=mcapi bash $(printf '%q ' "$R/scripts/testinst/$RESTORE") --archive --file minecraft_backup_c.tar.zst --y"
+  OUT="$(cd "$R/scripts/testinst" && script -qec "$cmd" /dev/null 2>&1 < /dev/null)"
+  RC=$?
+  assert_file_content "$R/services/api-server/api-server-config.json" '{"apiKey":"rotated"}' "the current config stays"
+  cmd="$cmd --with-api-config"
+  OUT="$(cd "$R/scripts/testinst" && script -qec "$cmd" /dev/null 2>&1 < /dev/null)"
+  RC=$?
+  assert_nonzero "$RC" "and the flag is refused"
+  assert_file_content "$R/services/api-server/api-server-config.json" '{"apiKey":"rotated"}' "still the current config"
+}
+
 test_scripts_and_units_flags_are_refused_without_a_terminal() {
   setup
   make_archive "$T/backups/hourly/minecraft_backup_a.tar.zst" restored
