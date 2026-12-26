@@ -347,4 +347,18 @@ SH
   assert_missing "$SM_UNIT_DIR/testinst-backup.timer" "no timer"
 }
 
+test_migrate_help_lists_every_migration_from_its_own_description() {
+  setup
+  local out id
+  out="$(bash "$ROOT/migrate.sh" --help 2>&1)"
+  for id in "${SERVER_MIGRATIONS[@]}"; do
+    assert_contains "$out" "$id" "$id is listed"
+  done
+  cp "$ROOT/migrate.sh" "$T/"; cp -r "$ROOT/migrate-lib" "$T/"
+  printf '%s\n' 'SERVER_MIGRATIONS+=(made_up)' 'sm_made_up_describe() { echo "a description made for this test"; }' >> "$T/migrate-lib/server_migrations.sh"
+  out="$(bash "$T/migrate.sh" --help 2>&1)"
+  assert_contains "$out" "made_up" "a new migration appears without editing the help"
+  assert_contains "$out" "a description made for this test" "with its description"
+}
+
 run_tests

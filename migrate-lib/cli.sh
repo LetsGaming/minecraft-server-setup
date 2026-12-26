@@ -13,6 +13,16 @@ DRY_RUN=false
 SKIP_SERVER_MIGRATIONS=false
 LIST_SERVER_MIGRATIONS=false
 
+# The server-side migrations, each with its own description.
+help_server_migrations() {
+  local id
+  for id in "${SERVER_MIGRATIONS[@]}"; do
+    echo "    $id"
+    # Some descriptions name the instance, which --help does not know.
+    SM_INSTANCE_NAME="<instance>" "sm_${id}_describe" | fold -s -w 70 | sed 's/ *$//; s/^/        /'
+  done
+}
+
 print_help() {
   cat <<EOF
 Usage: $0 <path-to-scripts-dir> [options]
@@ -59,8 +69,7 @@ Server-side migrations (migrate-lib/server_migrations.sh):
   the preview, recorded in common/server-migrations.log, and never restarts the
   server (a changed start.sh takes effect at the next restart; the old copy is
   kept next to it).
-    instance_start_script   <instance>/start.sh: lifecycle events
-    unit_start_limits       systemd unit: crash-loop limits, then daemon-reload
+$(help_server_migrations)
   World data, mods, server.jar and server.properties are not touched.
 
 The API wrapper (services/api-server/):

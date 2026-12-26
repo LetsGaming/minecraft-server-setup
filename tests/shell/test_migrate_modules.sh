@@ -143,4 +143,25 @@ SH
   assert_eq 1 "$(find "$TMP" -maxdepth 1 -name 'scripts_backup_*.tar.gz' | wc -l | tr -d '[:space:]')" "only the old archive remains; nothing truncated counts as new"
 }
 
+# log and err as printed to a real terminal.
+on_a_terminal() { # env assignments
+  script -qec "env $1 bash -c 'source \"$ROOT/migrate-lib/ui.sh\"; log one; err two'" /dev/null
+}
+
+test_colour_follows_no_color_and_a_dumb_terminal() {
+  command -v script > /dev/null 2>&1 || { skip "colour" "script is not installed"; return 0; }
+  local esc=$'\033['
+  assert_contains "$(on_a_terminal "NO_COLOR= TERM=xterm")" "$esc" "colour on a terminal"
+  assert_not_contains "$(on_a_terminal "NO_COLOR=1 TERM=xterm")" "$esc" "NO_COLOR turns it off"
+  assert_not_contains "$(on_a_terminal "NO_COLOR= TERM=dumb")" "$esc" "so does TERM=dumb"
+}
+
+test_errors_go_to_stderr() {
+  local out
+  out="$(bash -c "source '$ROOT/migrate-lib/ui.sh'; err boom" 2> /dev/null)"
+  assert_eq "" "$out" "nothing on stdout"
+  out="$(bash -c "source '$ROOT/migrate-lib/ui.sh'; err boom" 2>&1 > /dev/null)"
+  assert_contains "$out" "boom" "the message is on stderr"
+}
+
 run_tests

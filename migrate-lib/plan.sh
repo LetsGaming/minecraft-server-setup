@@ -110,7 +110,11 @@ confirm_plan() {
       echo " 9b. Restart $API_SVC"
     fi
     echo
-    read -rp "Proceed? (y/N): " confirm
+    if ! read -rp "Proceed? (y/N): " confirm; then
+      echo
+      err "No answer to the confirmation could be read. Nothing was changed. To run without a terminal, pass --y."
+      exit 1
+    fi
     [[ "$confirm" =~ ^[Yy]$ ]] || { echo "Aborted."; exit 0; }
     echo
   fi

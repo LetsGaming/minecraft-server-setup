@@ -460,4 +460,15 @@ SHIM
   teardown
 }
 
+test_without_a_terminal_the_missing_confirmation_is_explained() {
+  setup
+  chmod +x "$T/bin/"*
+  echo "# local edit" >> "$SCRIPTS/backup/backup.sh"
+  OUT="$(PATH="$T/bin:$PATH" bash "$SUITE/migrate.sh" "$SCRIPTS" --no-server-migrations 2>&1 < /dev/null)"; RC=$?
+  assert_rc 1 "$RC" "nothing was confirmed"
+  assert_contains "$OUT" "--y" "says which flag to pass"
+  assert_contains "$(cat "$SCRIPTS/backup/backup.sh")" "# local edit" "nothing was changed"
+  teardown
+}
+
 run_tests

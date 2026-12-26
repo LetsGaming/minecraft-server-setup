@@ -2,14 +2,14 @@
 set -euo pipefail
 
 # ╔══════════════════════════════════════════════════════════════╗
-# ║  Minecraft Server Setup — Migration Script                  ║
+# ║  Minecraft Server Setup: Migration Script                   ║
 # ║                                                             ║
 # ║  Upgrades the runtime scripts of an existing server         ║
 # ║  installation to the latest version. Files that are no      ║
 # ║  longer part of the suite (removed or renamed upstream,     ║
 # ║  e.g. after a component rewrite) are detected and deleted   ║
-# ║  — a copy of everything removed stays in the pre-migration  ║
-# ║  backup archive. Does NOT touch:                            ║
+# ║  (a copy of everything removed stays in the pre-migration   ║
+# ║  backup archive). Does NOT touch:                           ║
 # ║    - World data, mods, server.jar, server.properties        ║
 # ║    - Cron lines other than the suite's own (those move to   ║
 # ║      systemd timers, see the migrations below)              ║
@@ -18,7 +18,7 @@ set -euo pipefail
 # ║    - downloaded_versions.json                               ║
 # ║    - common/prune/ settings (zones) and delete journal; the ║
 # ║      plans, scan cache and terrain tiles start fresh        ║
-# ║    - interface/  (retired web interface — left untouched)   ║
+# ║    - interface/  (retired web interface, left untouched)    ║
 # ║    - update/node_modules/   (preserved; reinstalled only    ║
 # ║      when the dependency set changes)                       ║
 # ║    - services/api-server/api-server-config.json and logs/   ║
@@ -30,11 +30,10 @@ set -euo pipefail
 # ║  deployment is renamed to *.retired and left on disk,       ║
 # ║  because it holds the only copy of its credentials.         ║
 # ║                                                             ║
-# ║  Applies the server-side migrations (migrate-lib/):         ║
-# ║  files the suite wrote for the server itself, namely the    ║
-# ║  instance's start.sh and its systemd unit's crash-loop      ║
-# ║  limits. Previewed first; never restarts the server.        ║
-# ║  --list-server-migrations shows them.                       ║
+# ║  Applies the server-side migrations (migrate-lib/) to files ║
+# ║  the suite wrote for the server itself. Previewed first;    ║
+# ║  never restarts the server. --help and                      ║
+# ║  --list-server-migrations show them.                        ║
 # ║                                                             ║
 # ║  The Minecraft instance is stopped ONLY when its folder     ║
 # ║  moves to the new layout, or with --restart. Its scripts    ║

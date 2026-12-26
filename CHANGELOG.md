@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `migrate.sh --help` lists every server migration (the cron-to-timers one was missing). `migrate.sh` honours `NO_COLOR` and `TERM=dumb`, writes errors to stderr, and says to pass `--y` when it cannot ask for confirmation.
 - `mirror.sh` uses the same rules as the nightly jobs: `doctor` looks for the plots in the world named by `level-name` and honours `MIRROR_MAX_SNAPSHOT_AGE_H`, setup also reports `buildlimit` mods, and `prepare` refuses a world name the pull could not use.
 - A mistyped option to `mirror.sh` (for example `--dryrun` on `uninstall`) was silently ignored and the command ran for real. It now stops with exit 64 and names the option.
 - A hand-run `mirror.sh prepare` respects `MIRROR.PERMISSIONS: false`: setup writes the setting to `variables.txt` as `MIRROR_PERMISSIONS`. An existing install gets the line the next time setup writes that file.
