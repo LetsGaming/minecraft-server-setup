@@ -227,7 +227,11 @@ su_traverse() {
   local dir
   dir="$(realpath -e -- "$1" 2> /dev/null)" || return 0
   while [[ "$dir" != "/" && -n "$dir" ]]; do
-    su_run setfacl -P -m "u:$SU_USER:x" "$dir"
+    if [[ "$(stat -c %U -- "$dir")" == "$SU_OWNER" ]]; then
+      su_run_owner setfacl -P -m "u:$SU_USER:x" "$dir"
+    else
+      su_run setfacl -P -m "u:$SU_USER:x" "$dir"
+    fi
     dir="$(dirname "$dir")"
   done
 }
@@ -330,11 +334,13 @@ su_install_sudoers() {
 # su_require_owned <setting> <path> <uid>: this script grants access to the path
 # as root and the server user writes the setting, so the folder it names (or,
 # when it does not exist yet, the closest parent that does) must be that user's
-# own. Symlinks count by their target.
+# own. Symlinks count by their target. Leaves the resolved path in SU_RESOLVED;
+# the grants use exactly that one, so a link changed later cannot redirect them.
 su_require_owned() {
   local setting="$1" path="$2" uid="$3" at
   su_plain_path "$path" || su_die "$setting in variables.txt must not contain . or .. parts: $path" 2
-  at="$(realpath -m -- "$path")"
+  SU_RESOLVED="$(realpath -m -- "$path")"
+  at="$SU_RESOLVED"
   while [[ ! -e "$at" && "$at" != / && "$at" != . ]]; do at="$(dirname "$at")"; done
   [[ "$(stat -L -c %u -- "$at")" == "$uid" ]] ||
     su_die "$setting in variables.txt is $path, and $at does not belong to the server user '$SU_OWNER'. Correct $setting or the folder's owner, then run this again." 1
@@ -380,8 +386,11 @@ su_main() {
   [[ -n "$backups_dir" && "$backups_dir" != none ]] || su_die "variables.txt lacks BACKUPS_PATH." 1
   su_safe_path "$backups_dir" || su_die "The backups path has characters sudoers cannot take literally." 2
   SU_BACKUPS_DIR="$backups_dir"
+  local server_real backups_real
   su_require_owned SERVER_PATH "$server_dir" "$owner_uid"
+  server_real="$SU_RESOLVED"
   su_require_owned BACKUPS_PATH "$backups_dir" "$owner_uid"
+  backups_real="$SU_RESOLVED"
 
   SU_BASH_PATH="$(su_resolve_tool bash "$SU_BASH_PATH")"
   SU_NODE_PATH="$(su_resolve_tool node "$SU_NODE_PATH")"
@@ -405,10 +414,9 @@ su_main() {
   SU_LEVEL="$(sed -n 's/^level-name=//p' "$server_dir/server.properties" 2> /dev/null | head -n 1 | tr -d '\r')"
   SU_LEVEL="${SU_LEVEL:-world}"
 
-  # The grants use the resolved folders, the ones whose owner was checked. The
-  # sudoers rules keep the configured path, which is what the wrapper passes.
-  server_dir="$(realpath -m -- "$server_dir")"
-  backups_dir="$(realpath -m -- "$backups_dir")"
+  # The sudoers rules keep the configured path, which is what the wrapper passes.
+  server_dir="$server_real"
+  backups_dir="$backups_real"
 
   su_ensure_user
   su_apply_acls "$server_dir" "$backups_dir" "$SU_SCRIPTS_DIR" "$api_dir" "$base"

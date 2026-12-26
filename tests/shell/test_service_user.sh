@@ -165,6 +165,8 @@ test_grants_inside_the_data_folders_are_made_as_the_server_user() {
   out="$("$sudo_bin" -n bash "$SU" --scripts-dir "$T/scripts" --user mcapi-test-zz "${TOOLS[@]}" --dry-run 2>&1)"
   assert_contains "$out" "runuser -u $ME -- setfacl -R -P -m u:mcapi-test-zz:rX $T/server" "the server folder grant runs as its owner"
   assert_contains "$out" "runuser -u $ME -- find $T/backups -type d" "the backups grant runs as its owner"
+  assert_contains "$out" "runuser -u $ME -- setfacl -P -m u:mcapi-test-zz:x $T/backups" "traverse on a folder the server user owns runs as that user"
+  assert_contains "$out" "would run: setfacl -P -m u:mcapi-test-zz:x /tmp" "traverse on a folder of root stays with root"
 }
 
 test_a_path_sudoers_cannot_take_literally_is_refused() {
