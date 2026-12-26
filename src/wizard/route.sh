@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 ROUTE=""
 WIZARD_MIN_FREE_GB=5
 

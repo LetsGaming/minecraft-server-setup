@@ -37,7 +37,7 @@ stubs() {
 run_rollback_after() { # body to run between snapshot and rollback
   (
     stubs
-    source "$REPO/src/common/setup.sh"
+    source "$REPO/src/common/setup.sh"; source "$REPO/src/common/rollback.sh"
     snapshot_setup_state > /dev/null
     eval "$1"
     run_rollback
@@ -107,7 +107,7 @@ test_a_first_run_removes_its_whole_base_dir() {
 test_without_a_snapshot_nothing_is_deleted() {
   setup
   mkdir -p "$MAIN_DIR/mc/instances/first"
-  ( stubs; source "$REPO/src/common/setup.sh"; run_rollback ) > "$T/out" 2>&1
+  ( stubs; source "$REPO/src/common/setup.sh"; source "$REPO/src/common/rollback.sh"; run_rollback ) > "$T/out" 2>&1
   assert_exists "$MAIN_DIR/mc/instances/first" "an unarmed rollback deletes nothing"
 }
 
@@ -127,7 +127,7 @@ test_rollback_keeps_variables_json() {
   assert_missing "$MAIN_DIR/mc/instances/second" "the rollback itself ran"
 
   setup
-  ( stubs; source "$REPO/src/common/setup.sh"; run_rollback ) > "$T/out" 2>&1
+  ( stubs; source "$REPO/src/common/setup.sh"; source "$REPO/src/common/rollback.sh"; run_rollback ) > "$T/out" 2>&1
   assert_exists "$SCRIPT_DIR/variables.json" "variables.json survives an unarmed rollback"
 }
 

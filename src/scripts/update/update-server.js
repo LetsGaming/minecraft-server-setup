@@ -46,6 +46,7 @@ exitOnHelp("Usage: node update-server.js [version] [--plan | --apply] [--json] [
 const { loadVariables: readVariables } = require("./lib/variables");
 const { downloadVerified, downloadMavenVerified } = require("./lib/download");
 const { createJsonMode } = require("./lib/json-mode");
+const { serverType, installersFor } = require("./lib/serverTypes");
 
 // ── Paths ─────────────────────────────────────────────────────────────────
 
@@ -519,26 +520,10 @@ function disableMods(incompatible) {
   return failed;
 }
 
-/** The server types this script can install, by the manifest's modLoader. */
-const INSTALLERS = {
+const INSTALLERS = installersFor({
   vanilla: ({ versionId, metadataUrl, serverPath }) => updateVanilla(versionId, metadataUrl, serverPath),
   fabric: ({ versionId, serverPath }) => updateFabric(versionId, serverPath),
-};
-
-/**
- * The INSTALLERS key for a recorded modLoader. The vanilla setup records null,
- * and a server pack records the loader as CurseForge spells it ("Fabric").
- */
-function serverType(modLoader) {
-  if (modLoader === null) return "vanilla";
-  const type = String(modLoader).toLowerCase();
-  if (modLoader !== undefined && Object.hasOwn(INSTALLERS, type)) return type;
-  const found = modLoader === undefined ? "no modLoader" : `modLoader ${JSON.stringify(modLoader)}`;
-  throw new Error(
-    `downloaded_versions.json records ${found}, and this script can only update these server types: ${Object.keys(INSTALLERS).join(", ")}. ` +
-      "Nothing was changed. If the server is one of them, set modLoader in downloaded_versions.json to it; otherwise update the server by hand.",
-  );
-}
+});
 
 /** Swap the server jar for the target, THEN record the new version. */
 async function swapServer({ modLoader, versionId, metadataUrl, serverPath }) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 # Path to the JSON file
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,6 +13,7 @@ if [[ ! -f "$CURSEFORGE_FILE" ]]; then
 fi
 
 source "$CURSEFORGE_FILE"
+API_KEY="${API_KEY:-}"
 
 # Read file into a single line with all whitespace removed
 RAW=$(tr -d '\n\r\t ' < "$VERSION_FILE")

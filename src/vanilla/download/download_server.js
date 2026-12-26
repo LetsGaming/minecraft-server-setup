@@ -15,6 +15,11 @@ const {
   downloadVerified,
   downloadMavenVerified,
 } = require("../../scripts/update/lib/download");
+const {
+  SERVER_TYPES,
+  installersFor,
+  typeFromUseFabric,
+} = require("../../scripts/update/lib/serverTypes");
 
 const outputDir = path.resolve(__dirname, "..", "temp");
 if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
@@ -24,17 +29,11 @@ async function installMinecraftServer() {
   const config = JAVA.SERVER.VANILLA;
   const version = config.VERSION;
   const snapshot = config.SNAPSHOT;
-  const useFabric = config.USE_FABRIC;
+  const type = typeFromUseFabric(config.USE_FABRIC);
 
   try {
     const { versionId, metadataUrl } = await getVersionInfo(version, snapshot);
-    if (useFabric) {
-      saveInformation(versionId, "fabric");
-      await installFabricServer(versionId);
-      await installMods(versionId);
-    } else {
-      await installVanillaServer(versionId, metadataUrl);
-    }
+    await INSTALLERS[type]({ versionId, metadataUrl });
   } catch (err) {
     output.error("Server installation failed:", err.message);
     process.exit(1);
@@ -59,7 +58,7 @@ async function installVanillaServer(versionId, metadataUrl) {
   await downloadVerified(serverUrl, jarPath, { sha1: expectedSha });
 
   console.log(`Vanilla server jar saved to ${jarPath}`);
-  saveInformation(versionId, null);
+  saveInformation(versionId, SERVER_TYPES.vanilla.modLoader);
 }
 
 function saveInformation(versionId, modLoader) {
@@ -192,5 +191,14 @@ async function spawnModDownloader(modsFilePath, modsDir, versionId, exclude = []
     });
   });
 }
+
+const INSTALLERS = installersFor({
+  vanilla: ({ versionId, metadataUrl }) => installVanillaServer(versionId, metadataUrl),
+  fabric: async ({ versionId }) => {
+    saveInformation(versionId, SERVER_TYPES.fabric.modLoader);
+    await installFabricServer(versionId);
+    await installMods(versionId);
+  },
+});
 
 installMinecraftServer();

@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 # Usage:
 #   1. Define ARG_OPTS before sourcing:
 #        declare -A ARG_OPTS=(

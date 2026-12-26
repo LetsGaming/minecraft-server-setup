@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 ask_yes_no() {
   while true; do
     read -p "$1 [Y/n]: " yn

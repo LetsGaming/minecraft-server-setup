@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 # shellcheck source=src/common/config.sh
 source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
 

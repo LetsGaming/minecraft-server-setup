@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 detect_mem_available_mb() {
   local meminfo="${MC_SETUP_MEMINFO:-/proc/meminfo}" cgroup="${MC_SETUP_CGROUP_MEMMAX:-/sys/fs/cgroup/memory.max}"
   local kb mb limit
@@ -72,7 +70,9 @@ detect_foreign_unit() { # name
     return
   fi
   # list-unit-files exits 0 on some systemd versions even when it lists nothing.
-  systemctl list-unit-files "$name.service" --no-legend 2>/dev/null | grep -q .
+  local listed
+  listed="$(systemctl list-unit-files "$name.service" --no-legend 2>/dev/null || true)"
+  [ -n "$listed" ]
 }
 
 detect_instance_exists() { # name target_dir_name

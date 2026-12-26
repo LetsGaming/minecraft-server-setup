@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 # --mirror-target on the Default or Guided route has no variables.json to read
 # the survival host and seed from, so they come from --mirror-remote and
 # --mirror-seed (asked for on a terminal when missing) and are written into

@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # Replaces create_directories.js — this is a plain `mkdir -p`, so it does not
 # need a Node process or a loadVariables() round-trip. INSTANCE_NAME,

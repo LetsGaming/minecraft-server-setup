@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # Replaces unpack_modpack.js — extracts the downloaded server pack into the
 # instance dir and moves any separately-downloaded mods into place. Uses the
@@ -38,7 +38,9 @@ while IFS= read -r entry; do
       ;;
   esac
 done < <(unzip -Z -1 "$MODPACK_SOURCE")
-if unzip -Z "$MODPACK_SOURCE" | grep -q '^l'; then
+# Read in full first: with pipefail, grep -q closing the pipe early would hide a link.
+listing="$(unzip -Z "$MODPACK_SOURCE" || true)"
+if grep -q '^l' <<< "$listing"; then
   echo "Refusing the modpack: it contains a symbolic link." >&2
   exit 1
 fi

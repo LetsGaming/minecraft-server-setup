@@ -424,6 +424,8 @@ run_server_setup() { echo "PROBE NO_BACKUP=$NO_BACKUP SETUP_API_SERVER=$SETUP_AP
 run_optional_setup() { :; }
 run_server_cleanup() { :; }
 maybe_start_server() { :; }
+EOF
+  cat >> "$T/repo/src/common/rollback.sh" <<'EOF'
 snapshot_setup_state() { :; }
 EOF
 }

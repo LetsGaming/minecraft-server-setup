@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # Replaces create_service.js — writes the per-instance systemd unit.
 #
@@ -25,7 +25,7 @@ if detect_foreign_unit "$INSTANCE_NAME"; then
 fi
 
 # The backups folder, as the deployed scripts know it.
-BACKUPS_DIR="$(sed -n 's/^BACKUPS_PATH="\(.*\)"$/\1/p' "$SCRIPTS_DIR/common/variables.txt" 2>/dev/null | head -n 1)"
+BACKUPS_DIR="$(sed -n 's/^BACKUPS_PATH="\(.*\)"$/\1/p' "$SCRIPTS_DIR/common/variables.txt" 2>/dev/null | head -n 1 || true)"
 [ -n "$BACKUPS_DIR" ] || BACKUPS_DIR="$MAIN_DIR/$TARGET_DIR_NAME/backups/$INSTANCE_NAME"
 
 # systemd splits these on whitespace; a folder with one is left out of the list.

@@ -4,6 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const axios = require("axios");
 const { assertHttps, httpsOnlyRedirect } = require("../../scripts/update/lib/download");
+const { SERVER_TYPES, typeFromUseFabric } = require("../../scripts/update/lib/serverTypes");
 
 const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
@@ -322,7 +323,7 @@ function getModLoader() {
   const downloadedVersions = getDownloadedVersions();
   if (!downloadedVersions) {
     const { JAVA } = require("../../../variables.json");
-    return JAVA.SERVER.VANILLA.USE_FABRIC ? "fabric" : null;
+    return SERVER_TYPES[typeFromUseFabric(JAVA.SERVER.VANILLA.USE_FABRIC)].modLoader;
   }
 
   return downloadedVersions?.modLoader || null;

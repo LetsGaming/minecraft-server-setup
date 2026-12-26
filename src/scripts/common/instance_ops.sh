@@ -10,7 +10,7 @@
 #   halt                 stop the service without saving; for a server that
 #                        is crash-looping and has nothing to save
 #   running              exit 0 when the server is up, 1 when down, 2 unknown
-set -uo pipefail
+set -euo pipefail
 
 # shellcheck source=src/scripts/common/out.sh
 source "$(dirname "${BASH_SOURCE[0]}")/out.sh"

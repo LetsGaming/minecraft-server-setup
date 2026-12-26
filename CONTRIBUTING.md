@@ -29,7 +29,7 @@ Exceptions:
 | Folder or files | What it owns |
 | --- | --- |
 | `main.sh`, `migrate.sh`, `mirror.sh` | Entry points: new install, update of an install, creative mirror |
-| `src/common` | Shell libraries for `main.sh`: arguments, prompts, checks, setup pipeline, rollback of a failed setup, `--check` |
+| `src/common` | Shell libraries for `main.sh`: arguments, prompts, checks. The setup itself: `setup.sh` (install steps, server start, shared globals), `preflight.sh` (`variables.json` exists, `--check`), `api_setup.sh` (API wrapper), `mirror_setup.sh` (creative mirror), `rollback.sh` (undo a failed setup) |
 | `src/wizard` | Default and Guided routes: questions, validators, config writer, summary |
 | `src/setup` | Install steps: config validation, downloads, folders, `variables.txt`, services, timers, cron, API wrapper |
 | `src/vanilla` | Vanilla and Fabric only: Java, server jar, mod lists, the instance's `start.sh` |
@@ -37,7 +37,7 @@ Exceptions:
 | `src/scripts/common` | Runtime libraries: variables, server control, RCON, webhooks, locks |
 | `src/scripts/backup` | Backup, restore, cleanup; `automation/` holds the timer and cron entry points, `lib/` the parts |
 | `src/scripts/misc` | Status, doctor, chunk loading, Xaero config |
-| `src/scripts/update` | Node tools for mod and server updates (own `package.json`) and `upgrade.sh` |
+| `src/scripts/update` | Node tools for mod and server updates (own `package.json`) and `upgrade.sh`. `lib/serverTypes.js` lists the server types |
 | `src/scripts/world` | Chunk pruning (Node) |
 | `src/mirror` | Creative mirror: export, pull, prepare, root helper |
 | `migrate-lib` | Phases of `migrate.sh` and migrations of files on the server |
@@ -142,7 +142,7 @@ Add a test and a `CHANGELOG.md` entry in every case.
 2. `src/wizard/validators.sh`: add the validator, if none fits (`validate_mirror_seed`).
 3. `variables.example.json`: add the key. The writer merges answers into this file.
 4. `src/setup/common/schema.js`: add the key (see "Add a config key").
-5. The consumer: `run_mirror_setup` in `src/common/setup.sh` passes the seed to `mirror.sh prepare`.
+5. The consumer: `run_mirror_setup` in `src/common/mirror_setup.sh` passes the seed to `mirror.sh prepare`.
 6. `src/common/mirror_flags.sh` and `src/setup/management/apply_mirror_flags.js`: only if a flag can give the same answer (`--mirror-seed`).
 7. `src/wizard/summary.sh`: only if the summary must show it (the seed is not shown).
 8. `tests/shell/test_wizard_validators.sh`, `tests/shell/test_wizard_engine.sh`: test the validator and when the question appears.
@@ -155,5 +155,5 @@ Add a test and a `CHANGELOG.md` entry in every case.
 - Commits: Conventional Commits without scope, `type: lowercase imperative summary` (feat, fix, refactor, chore, docs, test, perf).
 - For a fix, write the failing test first.
 - Add a `CHANGELOG.md` entry under `[Unreleased]`.
-- Shell options differ per script. Keep what the file has. `main.sh` and most small scripts use `set -e`. `migrate.sh`, `restore.sh`, `rollback.sh`, `service_user.sh` and `root_helper.sh` use `set -euo pipefail`; `mirror.sh` and its jobs add `-E`. `backup.sh` adds `errtrace` to `set -e`. `upgrade.sh` has no `-e`, `doctor.sh` turns it off, and `src/vanilla/start.sh` leaves it out on purpose.
+- Error handling: an entry script (run directly) sets `set -euo pipefail` (`-Eeuo` with an `ERR` trap). A sourced library sets no shell options. Where a command may fail, say so: `|| true`, `|| warn ...` or `if`. With `pipefail`, do not pipe a command into `grep -q` or `head` if its status matters; read its output into a variable first. `tests/shell/test_shell_options.sh` checks every script and lists the exceptions with their reasons. Do not add `-u` or `pipefail` to a listed script without tests for the paths it takes. A new library goes into the list of libraries in that test.
 - Output: status lines are `[LEVEL] text` with `INFO`, `WARN`, `ERROR` or `OK`, and warnings and errors go to stderr. Use `info`, `ok`, `warn`, `error` from `src/scripts/common/out.sh` (timestamped logs: `out_line`) or `src/scripts/update/lib/out.js`. Do not define a prefix function of your own; `tests/shell/test_out.sh` lists the exceptions.

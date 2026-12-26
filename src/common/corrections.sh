@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 CORRECTIONS=()
 
 corrections_reset() {

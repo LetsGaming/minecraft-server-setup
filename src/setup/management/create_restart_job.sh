@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # Installs the scheduled-restart job if restarts are enabled: a systemd timer
 # where systemd is running (timer_lib.sh), otherwise a cron entry. The schedule fields (RESTART_ENABLED,
@@ -58,7 +58,7 @@ if systemd_usable; then
     exit 1
   fi
   timer_install restart "Scheduled restart of $INSTANCE_NAME (every ${INTERVAL_HOURS}h)" "$RESTART_SCRIPT" "$CALENDAR" "$LOGS_DIR/restart.log" false "$SCRIPTS_DIR"
-  if crontab -l 2> /dev/null | grep -qF -- "$(cron_quote "$RESTART_SCRIPT")"; then
+  if grep -qF -- "$(cron_quote "$RESTART_SCRIPT")" <<< "$(crontab -l 2> /dev/null || true)"; then
     echo "Note: the crontab still has a restart line from an earlier install; run migrate.sh to move it to the timer." >&2
   fi
   exit 0
@@ -78,7 +78,7 @@ CRON_CMD="$SCHEDULE bash $QUOTED_RESTART_SCRIPT >> $(cron_quote "$LOGS_DIR/resta
 
 read_crontab
 
-if printf '%s\n' "$EXISTING_CRONTAB" | grep -qF -- "$QUOTED_RESTART_SCRIPT"; then
+if grep -qF -- "$QUOTED_RESTART_SCRIPT" <<< "$EXISTING_CRONTAB"; then
   echo "Scheduled restart cronjob already exists. Skipping."
 else
   {

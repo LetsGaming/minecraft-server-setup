@@ -1,5 +1,5 @@
 #!/bin/bash
-# run_mirror_setup in src/common/setup.sh: how a fresh install reaches the optional
+# run_mirror_setup in src/common/mirror_setup.sh: how a fresh install reaches the optional
 # creative mirror. mirror.sh is replaced by a stub that records its arguments, so
 # what is tested is the decision and the ordering, not the mirror itself.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,7 +38,7 @@ hook() { # runs the function in a subshell and reports NO_START afterwards
     log() { echo "LOG $*"; }
     warn() { echo "WARN $*"; }
     source "$REPO/src/common/logging.sh" 2> /dev/null || true
-    source "$REPO/src/common/setup.sh"
+    source "$REPO/src/common/mirror_setup.sh"
     log() { echo "LOG $*"; }
     warn() { echo "WARN $*"; }
     run_mirror_setup

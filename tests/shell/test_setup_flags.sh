@@ -144,7 +144,7 @@ test_ask_yes_no_is_unchanged_for_the_power_user_route() {
 test_preflight_reports_each_required_tool() {
   setup; write_variables false
   local out
-  out="$( ( source "$REPO/src/common/setup.sh"; run_preflight_check ) 2>&1 < /dev/null || true )"
+  out="$( ( source "$REPO/src/common/setup.sh"; source "$REPO/src/common/preflight.sh"; run_preflight_check ) 2>&1 < /dev/null || true )"
   local tool
   for tool in screen rsync zstd tar curl jq unzip cron setfacl; do
     if [[ "$out" == *"[OK] $tool"* || "$out" == *"[ERROR] $tool not found"* ]]; then
@@ -160,7 +160,7 @@ test_preflight_finds_tools_that_only_live_in_the_sbin_directories() {
   local out sbin="$T/sbin"
   mkdir -p "$sbin"
   { echo '#!/bin/sh'; echo 'exit 0'; } > "$sbin/cron"; chmod +x "$sbin/cron"
-  out="$( ( export PREFLIGHT_EXTRA_PATH="$sbin"; source "$REPO/src/common/setup.sh"; run_preflight_check ) 2>&1 < /dev/null || true )"
+  out="$( ( export PREFLIGHT_EXTRA_PATH="$sbin"; source "$REPO/src/common/setup.sh"; source "$REPO/src/common/preflight.sh"; run_preflight_check ) 2>&1 < /dev/null || true )"
   assert_contains "$out" "[OK] cron" "a tool outside PATH but in the sbin directories counts as present"
 }
 

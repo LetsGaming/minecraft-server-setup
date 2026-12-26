@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 validate_port() { # value
   if [[ "$1" =~ ^[0-9]+$ ]] && [ "${#1}" -le 5 ] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; then
     return 0

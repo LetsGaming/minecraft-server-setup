@@ -162,6 +162,8 @@ run_server_setup() { :; }
 run_optional_setup() { echo "PROBE NO_SERVICE=$NO_SERVICE USABLE=$(bash -c 'echo "${SYSTEMD_USABLE:-unset}"')"; }
 run_server_cleanup() { :; }
 maybe_start_server() { :; }
+EOF
+  cat >> "$T/repo/src/common/rollback.sh" <<'EOF'
 snapshot_setup_state() { :; }
 EOF
   local out
@@ -204,8 +206,10 @@ test_interrupt_rolls_back_once() {
   setup
   ready_config || { skip "Ctrl-C" "node is not installed"; return 0; }
   cat >> "$T/repo/src/common/setup.sh" <<'EOF'
-snapshot_setup_state() { :; }
 run_server_setup() { kill -INT $$; sleep 1; }
+EOF
+  cat >> "$T/repo/src/common/rollback.sh" <<'EOF'
+snapshot_setup_state() { :; }
 run_rollback() { echo "ROLLBACK RUN"; }
 EOF
   local out

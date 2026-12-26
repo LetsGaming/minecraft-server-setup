@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 # shellcheck source=src/scripts/common/out.sh
 # No dirname here: this file is also sourced on a host that is missing tools.
 source "${BASH_SOURCE[0]%/*}/../scripts/common/out.sh"

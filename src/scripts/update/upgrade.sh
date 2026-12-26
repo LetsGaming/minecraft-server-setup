@@ -7,7 +7,7 @@
 #                   [--start-timeout=<s>]
 # Progress is NDJSON on stdout; the exit code is 0 only when the new version runs.
 # Exit 75: another operation holds the lock.
-set -uo pipefail
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common/load_variables.sh"

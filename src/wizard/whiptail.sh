@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 WT_BACK=10
 WT_CANCEL=11
 WT_MIN_COLS=70

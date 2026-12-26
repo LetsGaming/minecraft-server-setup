@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # Replaces start_server.js: starts the instance and reports it honestly.
 #
@@ -21,7 +21,10 @@ MANAGEMENT_START="$MAIN_DIR/$TARGET_DIR_NAME/scripts/$INSTANCE_NAME/start.sh"
 INSTANCE_START="$MAIN_DIR/$TARGET_DIR_NAME/instances/$INSTANCE_NAME/start.sh"
 
 session_alive() {
-  screen -list 2>/dev/null | grep -Eq "^[[:space:]]*[0-9]+\.${INSTANCE_NAME}[[:space:]]"
+  local sessions
+  # screen -list exits non-zero on some versions while it lists sessions.
+  sessions="$(screen -list 2>/dev/null || true)"
+  grep -Eq "^[[:space:]]*[0-9]+\.${INSTANCE_NAME}[[:space:]]" <<< "$sessions"
 }
 
 if [ "${NO_SERVICE:-false}" != "true" ]; then

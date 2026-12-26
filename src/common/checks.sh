@@ -1,6 +1,4 @@
 #!/bin/bash
-set -e
-
 # shellcheck source=src/scripts/common/out.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common/out.sh"
 check_root() {
